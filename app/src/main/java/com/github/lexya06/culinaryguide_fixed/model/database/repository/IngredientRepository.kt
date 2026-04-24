@@ -36,10 +36,68 @@ class IngredientRepository @Inject constructor(
         dao.updateSyncStatusAndImage(id, SyncStatus.SYNCED, newImagePath)
     }
 
+    fun calculateLevenshtein(s1: String, s2: String): Int {
+        if (s1 == s2) return 0
+        if (s1.isEmpty()) return s2.length
+        if (s2.isEmpty()) return s1.length
+
+        var v0 = IntArray(s2.length + 1) { it }
+        var v1 = IntArray(s2.length + 1)
+
+        for (i in 0 until s1.length) {
+            v1[0] = i + 1
+            for (j in 0 until s2.length) {
+                val cost = if (s1[i] == s2[j]) 0 else 1
+                v1[j + 1] = minOf(v1[j] + 1, v0[j + 1] + 1, v0[j] + cost)
+            }
+            val temp = v0
+            v0 = v1
+            v1 = temp
+        }
+        return v0[s2.length]
+    }
+
     // В IngredientRepository.kt
-    fun observeFilteredAndPagedIngredients(query: String, sortAscending: Boolean,limit: Int, offset: Int): Flow<List<IngredientUiModel>> {
-        return dao.observeIngredientsFilteredAndPaged(query, sortAscending, limit, offset)
-            .map { list -> list.map { mapToUi(it) } }
+    fun observeFilteredAndPagedIngredients(
+        query: String,
+        sortAscending: Boolean,
+        limit: Int,
+        offset: Int,
+        maxDistance: Int = 3 // Максимально допустимое количество опечаток
+    ): Flow<List<IngredientUiModel>> {
+        return dao.observeAllActiveIngredients().map { ingredients ->
+            val cleanQuery = query.trim().lowercase()
+
+            // 1. Алгоритм Левенштейна и поиск работают ТОЛЬКО как фильтр отсева
+            val filteredIngredients = if (cleanQuery.isEmpty()) {
+                ingredients
+            } else {
+                ingredients.filter { ingredient ->
+                    val nameClean = ingredient.name.lowercase()
+
+                    // Если есть точное вхождение подстроки — берем сразу
+                    if (nameClean.contains(cleanQuery)) {
+                        return@filter true
+                    }
+
+                    // Если нет, пропускаем через алгоритм Левенштейна
+                    calculateLevenshtein(cleanQuery, nameClean) <= maxDistance
+                }
+            }
+
+            // 2. ТЕПЕРЬ применяем строгую сортировку ко ВСЕМУ выжившему списку
+            val sortedIngredients = if (sortAscending) {
+                filteredIngredients.sortedBy { it.name.lowercase() }
+            } else {
+                filteredIngredients.sortedByDescending { it.name.lowercase() }
+            }
+
+            // 3. Пагинируем и отдаем в UI
+            sortedIngredients
+                .drop(offset)
+                .take(limit)
+                .map { it.toUiModel(null) }
+        }
     }
 
 

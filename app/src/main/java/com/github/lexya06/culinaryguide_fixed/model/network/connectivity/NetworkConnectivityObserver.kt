@@ -45,7 +45,6 @@ class NetworkConnectivityObserver @Inject constructor(
                 trySend(ConnectivityObserver.Status.Available)
             }
 
-            // Только после первой проверки начинаем слушать изменения
             connectivityManager.registerDefaultNetworkCallback(callback)
 
             awaitClose {

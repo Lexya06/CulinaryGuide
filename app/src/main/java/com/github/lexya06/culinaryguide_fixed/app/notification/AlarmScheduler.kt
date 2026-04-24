@@ -16,7 +16,6 @@ class AlarmScheduler @Inject constructor(
 ) {
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-    // Единый PendingIntent для установки и отмены
     private fun getPendingIntent(): PendingIntent {
         val intent = Intent(context, NotificationReceiver::class.java)
         return PendingIntent.getBroadcast(
@@ -31,12 +30,11 @@ class AlarmScheduler @Inject constructor(
         val pendingIntent = getPendingIntent()
         val triggerTime = System.currentTimeMillis() + intervalMillis
 
-        // setInexactRepeating - экономный повторяющийся таймер.
-        // Не требует разрешения SCHEDULE_EXACT_ALARM!
+
         alarmManager.setInexactRepeating(
-            AlarmManager.RTC_WAKEUP, // Пробуждает устройство, если экран выключен
-            triggerTime,             // Когда сработает первый раз
-            intervalMillis,          // С каким интервалом повторять дальше
+            AlarmManager.RTC_WAKEUP,
+            triggerTime,
+            intervalMillis,
             pendingIntent
         )
     }

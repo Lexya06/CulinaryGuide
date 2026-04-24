@@ -100,7 +100,6 @@ class IngredientDetailViewModel @Inject constructor(
 
             val currentDraft = _ingredient.value
 
-            // 1. Резолвим картинку
             val finalImagePath = resolveImagePath(currentDraft.imagePath, _localImageUri.value)
 
             // 2. ИСПОЛЬЗУЕМ МЕТОД: проверяем реальное наличие в БД
@@ -124,16 +123,10 @@ class IngredientDetailViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Берет временную картинку из галереи и сохраняет ее копию
-     * в защищенную папку файлов приложения (навсегда).
-     */
     private fun copyUriToInternalStorage(uri: Uri): String? {
         return try {
             val inputStream = context.contentResolver.openInputStream(uri) ?: return null
-            // Создаем уникальное имя файла
             val fileName = "offline_image_${System.currentTimeMillis()}.jpg"
-            // Кладем в папку files нашего приложения
             val file = File(context.filesDir, fileName)
             val outputStream = FileOutputStream(file)
 
@@ -153,10 +146,8 @@ class IngredientDetailViewModel @Inject constructor(
         if (localUri == null) return currentPath
 
         return if (!isOffline.value) {
-            // Если есть интернет — грузим на сервер и получаем ссылку
             imageRepository.uploadImageFromUri(localUri) ?: currentPath
         } else {
-            // МЫ В ОФФЛАЙНЕ! Копируем картинку к себе в приложение
             copyUriToInternalStorage(localUri) ?: currentPath
         }
     }

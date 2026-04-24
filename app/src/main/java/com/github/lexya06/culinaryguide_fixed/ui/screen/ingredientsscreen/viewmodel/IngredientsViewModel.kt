@@ -27,10 +27,9 @@ class IngredientsViewModel @Inject constructor(
     private val repository: IngredientRepository,
     connectivityObserver: ConnectivityObserver,
     @param:MyBackendSource private val remoteDataSource: RemoteDataSource,
-    private val syncManager: SyncManager // <-- Внедряем SyncManager
+    private val syncManager: SyncManager
 ) : ViewModel() {
 
-    // --- Состояние сети ---
     val isOffline: StateFlow<Boolean> = connectivityObserver.observe()
         .map { it != ConnectivityObserver.Status.Available }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
@@ -38,7 +37,6 @@ class IngredientsViewModel @Inject constructor(
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
-    // --- Стейты фильтров для локальной БД ---
     private val _searchQuery = MutableStateFlow("")
     val searchQuery = _searchQuery.asStateFlow()
 
@@ -47,7 +45,6 @@ class IngredientsViewModel @Inject constructor(
 
     private val _pageSize = MutableStateFlow(20)
 
-    // ЕДИНСТВЕННЫЙ ИСТОЧНИК ИСТИНЫ - Room
     @OptIn(ExperimentalCoroutinesApi::class)
     val ingredients: StateFlow<List<IngredientUiModel>> = combine(
         _searchQuery, _sortAscending, _pageSize
@@ -55,7 +52,6 @@ class IngredientsViewModel @Inject constructor(
         repository.observeFilteredAndPagedIngredients(query, sortAscending, limit, 0)
     }.flatMapLatest { it }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // --- ЛОКАЛЬНЫЕ ДЕЙСТВИЯ ---
     fun onSearchQueryChanged(query: String) { _searchQuery.value = query }
     fun toggleSortDirection() { _sortAscending.value = !_sortAscending.value }
     fun loadNextPage() { _pageSize.value += 20 }
@@ -102,7 +98,6 @@ class IngredientsViewModel @Inject constructor(
                 val remoteIngredients = remoteDataSource.searchIngredients(query)
 
                 remoteIngredients.forEach { remoteIng ->
-                    // Используем ваш метод
                     if (!repository.existsById(remoteIng.id)) {
                         val cachedIng = remoteIng.copy(syncStatus = SyncStatus.SYNCED)
                         repository.saveAndGet(cachedIng)
