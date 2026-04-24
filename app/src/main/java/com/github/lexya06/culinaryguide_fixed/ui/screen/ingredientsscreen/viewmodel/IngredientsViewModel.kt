@@ -9,7 +9,6 @@ import com.github.lexya06.culinaryguide_fixed.model.network.connectivity.SyncMan
 import com.github.lexya06.culinaryguide_fixed.model.network.connectivity.observer.ConnectivityObserver
 import com.github.lexya06.culinaryguide_fixed.model.network.sync.datasource.RemoteDataSource
 import com.github.lexya06.culinaryguide_fixed.model.network.sync.di.datasource.qualifier.MyBackendSource
-import com.github.lexya06.culinaryguide_fixed.model.network.sync.di.datasource.qualifier.SpoonacularSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,7 +16,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -62,12 +60,9 @@ class IngredientsViewModel @Inject constructor(
     fun toggleSortDirection() { _sortAscending.value = !_sortAscending.value }
     fun loadNextPage() { _pageSize.value += 20 }
 
-    // --- ГЛОБАЛЬНАЯ СИНХРОНИЗАЦИЯ ---
     fun refresh() {
-        // Если метода forceCreate() в репозитории ингредиентов нет, удалите эту строку:
-        //repository.forceCreate()
 
-        if (isOffline.value) return // Если нет сети, даже не пытаемся синкать
+        if (isOffline.value) return
 
         viewModelScope.launch {
             _isRefreshing.value = true
@@ -81,25 +76,25 @@ class IngredientsViewModel @Inject constructor(
         }
     }
 
-    // --- УДАЛЕНИЕ ---
+
     fun deleteIngredient(ingredient: IngredientUiModel) {
         viewModelScope.launch {
             val deletedIng = ingredient.copy(syncStatus = SyncStatus.PENDING_DELETE)
             repository.update(deletedIng)
 
-            if (!isOffline.value) { // Проверка на оффлайн
-                try {
-                    repository.deleteSmart(deletedIng)
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
+
+            try {
+                repository.deleteSmart(deletedIng)
+            } catch (e: Exception) {
+                e.printStackTrace()
             }
+
         }
     }
 
-    // --- ПОДГРУЗКА ИЗ УДАЛЕННОЙ БД ПО ЗАПРОСУ ---
+
     fun fetchIngredientsFromRemote(query: String) {
-        if (isOffline.value || query.isBlank()) return // Блокируем, если нет сети
+        if (isOffline.value || query.isBlank()) return
 
         viewModelScope.launch {
             _isRefreshing.value = true

@@ -36,11 +36,6 @@ class RecipeRepository @Inject constructor(
 
     override fun mapToEntity(uiModel: RecipeUiModel): Recipe = uiModel.toEntity()
 
-    fun observeVisibleRecipes(): Flow<List<RecipeUiModel>> {
-        return dao.observeAllVisibleRecipeDetails().map { detailsList ->
-            detailsList.map { it.toUiModel() }
-        }
-    }
 
     fun observeFilteredAndPagedRecipes(
         query: String, ingredients: List<String>, sortByTime: Boolean, sortAscending: Boolean, limit: Int, offset: Int
@@ -109,7 +104,7 @@ class RecipeRepository @Inject constructor(
     }
 
     suspend fun deleteSmart(recipeUi: RecipeUiModel) {
-        if (recipeUi.syncStatus == SyncStatus.PENDING_CREATE) dao.hardDelete(recipeUi.id)
+        if (recipeUi.syncStatus != SyncStatus.PENDING_DELETE) dao.hardDelete(recipeUi.id)
         else dao.softDelete(recipeUi.id)
     }
 

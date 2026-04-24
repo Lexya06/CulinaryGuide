@@ -44,7 +44,7 @@ class IngredientRepository @Inject constructor(
 
 
     suspend fun deleteSmart(uiModel: IngredientUiModel) {
-        if (uiModel.syncStatus == SyncStatus.PENDING_CREATE) dao.hardDelete(uiModel.id)
+        if (uiModel.syncStatus != SyncStatus.PENDING_DELETE) dao.hardDelete(uiModel.id)
         else dao.softDelete(uiModel.id)
     }
 
