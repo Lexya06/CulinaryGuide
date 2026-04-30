@@ -62,8 +62,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)       // Интеграция Compose с Activity
     implementation(libs.androidx.core.splashscreen)      // Подключение библиотеки splashScreen для создания сплеша для старых и новых API
 
-
-
     // ==================== CAMERA ====================
     implementation(libs.camera.core)
     implementation(libs.camera.camera2)
@@ -99,15 +97,12 @@ dependencies {
     implementation(libs.androidx.hilt.navigation.compose)       // Интеграция Hilt с Compose Navigation
     ksp(libs.androidx.hilt.compiler)                           // Генератор кода
 
+
     // ==================== SUPABASE ====================
     // BOM (Bill of Materials) - управляет версиями всех
     // Указываем один раз, и все соответствующие зависимости будут использовать совместимые версии
     implementation(platform(libs.supabase.bom))
     implementation(libs.postgrest.kt)
-
-    // ==================== SUPABASE ====================
-    // BOM (Bill of Materials) - управляет версиями всех
-    // Указываем один раз, и все соответствующие зависимости будут использовать совместимые версии
     implementation(platform(libs.ktor.bom))
     implementation(libs.ktor.client.okhttp)
     implementation(libs.ktor.client.content)
@@ -119,7 +114,7 @@ dependencies {
     // Room для современной работы с SQLite
     implementation(libs.androidx.room.ktx)       // Работа с корутинами для запуска и Flow для получения данных
     implementation(libs.androidx.room)           // Обработка Room-аннотаций
-    ksp(libs.androidx.room.compiler)            // Генератор кода
+    ksp(libs.androidx.room.compiler)             // Генератор кода
 
     // ==================== DATASTORE ====================
     // DataStore Preferences - для хранения настроек

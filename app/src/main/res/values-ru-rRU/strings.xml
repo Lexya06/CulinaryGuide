@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
     <string name="app_name">Время поготовить</string>
     <string name="toggle_theme">Переключить тему</string>
     <string name="light_theme">Светлая тема</string>
@@ -88,7 +88,7 @@
     <string name="requesting">Запрос</string>
     <string name="get_code">Получить код</string>
     <string name="confirmation_code">Код подтверждения</string>
-    <string name="resend_after">Повтор через %1$d%2s</string>
+    <string name="resend_after">Повтор через %1$d%2$s</string>
     <string name="resend">Переотправить</string>
     <string name="verifying">Проверка</string>
     <string name="sign_in">Войти</string>

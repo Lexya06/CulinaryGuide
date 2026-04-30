@@ -87,7 +87,7 @@
     <string name="requesting">Requesting</string>
     <string name="get_code">Get Code</string>
     <string name="confirmation_code">Confirmation Code</string>
-    <string name="resend_after">Resend in %1$d%2s</string>
+    <string name="resend_after">Resend in %1$d%2$s</string>
     <string name="resend">Resend</string>
     <string name="verifying">Verifying</string>
     <string name="sign_in">Sign In</string>
