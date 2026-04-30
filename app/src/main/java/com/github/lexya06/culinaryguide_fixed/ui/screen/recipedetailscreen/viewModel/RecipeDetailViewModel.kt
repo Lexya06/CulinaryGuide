@@ -3,8 +3,10 @@ package com.github.lexya06.culinaryguide_fixed.ui.screen.recipedetailscreen.view
 
 import android.content.Context
 import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.lexya06.culinaryguide_fixed.app.repository.auth.AuthRepository
 import com.github.lexya06.culinaryguide_fixed.model.database.entity.SyncStatus
 import com.github.lexya06.culinaryguide_fixed.model.database.model.ui.CookingStepUiModel
 import com.github.lexya06.culinaryguide_fixed.model.database.model.ui.IngredientUiModel
@@ -15,6 +17,7 @@ import com.github.lexya06.culinaryguide_fixed.model.network.connectivity.observe
 import com.github.lexya06.culinaryguide_fixed.model.network.upload.image.repository.ImageRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.io.File
@@ -23,31 +26,46 @@ import javax.inject.Inject
 
 @HiltViewModel
 class RecipeDetailViewModel @Inject constructor(
+    private val savedStateHandle: SavedStateHandle,
     @param:ApplicationContext private val context: Context,
     private val recipeRepository: RecipeRepository,
     private val ingredientRepository: IngredientRepository,
     private val imageRepository: ImageRepository,
-    private val connectivityObserver: ConnectivityObserver
+    private val connectivityObserver: ConnectivityObserver,
+    private val authRepository: AuthRepository // Добавлено
 ) : ViewModel() {
 
-    // Теперь инициализируем правильно, передавая все обязательные параметры
-    private val _uiState = MutableStateFlow(
-        RecipeUiModel(
-            name = "",
-            description = null,
-            portions = 1, // Начальное значение
-            time = null,
-            imagePath = null
+    // Добавлен стейт авторизации
+    val isAuthorized: StateFlow<Boolean> = authRepository.getCurrentUser()
+        .map { it != null }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = false
         )
+
+    private val _uiState = MutableStateFlow(
+        RecipeUiModel(name = "", description = null, portions = 1, time = null, imagePath = null)
     )
     val uiState: StateFlow<RecipeUiModel> = _uiState.asStateFlow()
 
-    // Отдельный поток для строки ввода порций (чтобы можно было стереть всё в TextField)
     private val _portionsInput = MutableStateFlow("1")
     val portionsInput: StateFlow<String> = _portionsInput.asStateFlow()
 
-    private val _allIngredients = MutableStateFlow<List<IngredientUiModel>>(emptyList())
-    val allIngredients: StateFlow<List<IngredientUiModel>> = _allIngredients.asStateFlow()
+    private val _ingredientSearchQuery = MutableStateFlow("")
+    val ingredientSearchQuery = _ingredientSearchQuery.asStateFlow()
+
+    fun updateIngredientSearchQuery(query: String) {
+        _ingredientSearchQuery.value = query
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val allIngredients: StateFlow<List<IngredientUiModel>> = _ingredientSearchQuery
+        .flatMapLatest { query ->
+            ingredientRepository.observeFilteredAndPagedIngredients(query, true, 50, 0)
+        }
+        .map { list -> list.filter { it.syncStatus != SyncStatus.PENDING_DELETE } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _localMainImageUri = MutableStateFlow<Uri?>(null)
     val localMainImageUri = _localMainImageUri.asStateFlow()
@@ -66,17 +84,9 @@ class RecipeDetailViewModel @Inject constructor(
 
     fun loadData(recipeId: Long?, remoteRecipe: RecipeUiModel? = null) {
         if (isLoaded) return
-
         viewModelScope.launch {
             _isLoading.value = true
-
-            // Загружаем ингредиенты для подсказок
-            ingredientRepository.observeVisibleIngredients().take(1).collect { list ->
-                _allIngredients.value = list.filter { it.syncStatus != SyncStatus.PENDING_DELETE }
-            }
-
             if (recipeId != null && recipeId > 0) {
-                // Берем данные из БД один раз
                 val dbRecipe = recipeRepository.observeFullRecipeById(recipeId).firstOrNull()
                 dbRecipe?.let {
                     _uiState.value = it
@@ -86,13 +96,27 @@ class RecipeDetailViewModel @Inject constructor(
                 _uiState.value = remoteRecipe
                 _portionsInput.value = remoteRecipe.portions.toString()
             }
-
             isLoaded = true
             _isLoading.value = false
         }
     }
 
-    // --- Обновление полей ---
+    fun setPendingIngredientAmount(amount: String) {
+        savedStateHandle["pending_amount"] = amount
+    }
+
+    fun handleNewlyCreatedIngredient(ingredientId: Long) {
+        val pendingAmount = savedStateHandle.get<String>("pending_amount") ?: ""
+        if (ingredientId > 0) {
+            viewModelScope.launch {
+                val newIngredient = ingredientRepository.observeIngredientById(ingredientId)
+                    .filterNotNull()
+                    .first()
+                addIngredientToRecipe(newIngredient, pendingAmount)
+                savedStateHandle["pending_amount"] = ""
+            }
+        }
+    }
 
     fun updateField(name: String, description: String) {
         _uiState.update { it.copy(name = name, description = description) }
@@ -100,7 +124,6 @@ class RecipeDetailViewModel @Inject constructor(
 
     fun updatePortions(input: String) {
         _portionsInput.value = input
-        // В модель пишем только если это реально число
         input.toByteOrNull()?.let { byteVal ->
             _uiState.update { it.copy(portions = byteVal) }
         }
@@ -114,8 +137,6 @@ class RecipeDetailViewModel @Inject constructor(
         _uiState.update { it.copy(time = if (totalSec > 0) totalSec else null) }
     }
 
-    // --- Изображения ---
-
     fun setLocalImageUri(uri: Uri?) = _localMainImageUri.update { uri }
 
     fun setStepLocalImageUri(index: Int, uri: Uri?) {
@@ -124,18 +145,10 @@ class RecipeDetailViewModel @Inject constructor(
         }
     }
 
-    // --- Шаги (Исправлено!) ---
-
     fun addStep() {
         _uiState.update { state ->
             val nextNumber = (state.steps.size + 1).toShort()
-            // Теперь создаем объект CookingStepUiModel со всеми параметрами
-            val newStep = CookingStepUiModel(
-                id = 0,
-                stepNumber = nextNumber,
-                description = "",
-                imagePath = null
-            )
+            val newStep = CookingStepUiModel(id = 0, stepNumber = nextNumber, description = "", imagePath = null)
             state.copy(steps = state.steps + newStep)
         }
     }
@@ -143,27 +156,19 @@ class RecipeDetailViewModel @Inject constructor(
     fun removeStep(index: Int) {
         _uiState.update { state ->
             val updatedList = state.steps.toMutableList().apply { removeAt(index) }
-            // Пересчитываем номера шагов
-            val renumbered = updatedList.mapIndexed { i, step ->
-                step.copy(stepNumber = (i + 1).toShort())
-            }
+            val renumbered = updatedList.mapIndexed { i, step -> step.copy(stepNumber = (i + 1).toShort()) }
             state.copy(steps = renumbered)
         }
-        // Удаляем временную картинку для этого шага, если была
         _stepLocalImages.update { it.toMutableMap().apply { remove(index) } }
     }
 
     fun updateStepDescription(index: Int, text: String) {
         _uiState.update { state ->
             val updated = state.steps.toMutableList()
-            if (index in updated.indices) {
-                updated[index] = updated[index].copy(description = text)
-            }
+            if (index in updated.indices) { updated[index] = updated[index].copy(description = text) }
             state.copy(steps = updated)
         }
     }
-
-    // --- Ингредиенты ---
 
     fun addIngredientToRecipe(ingredient: IngredientUiModel, amount: String) {
         _uiState.update { it.copy(ingredients = it.ingredients + ingredient.copy(amount = amount)) }
@@ -176,35 +181,23 @@ class RecipeDetailViewModel @Inject constructor(
         }
     }
 
-    // --- Сохранение ---
-
-    // --- Сохранение ---
     fun saveRecipe(onComplete: () -> Unit) {
         viewModelScope.launch {
             _isLoading.value = true
             val currentState = _uiState.value
-
-            // 1. Загружаем изображения
             val mainPath = resolvePath(currentState.imagePath, _localMainImageUri.value)
             val stepsWithPaths = currentState.steps.mapIndexed { index, step ->
                 val localUri = _stepLocalImages.value[index]
                 step.copy(imagePath = resolvePath(step.imagePath, localUri))
             }
-
-            // 2. ИСПОЛЬЗУЕМ ВАШ МЕТОД: проверяем реальное наличие в БД
             val existsLocally = currentState.id != 0L && recipeRepository.existsById(currentState.id)
-
-            // Если рецепт уже есть в БД — это UPDATE. Если нет — CREATE.
             val status = if (existsLocally) SyncStatus.PENDING_UPDATE else SyncStatus.PENDING_CREATE
-
-            // 3. Собираем и сохраняем
             val finalRecipe = currentState.copy(
                 portions = _portionsInput.value.toByteOrNull() ?: 1,
                 imagePath = mainPath,
                 steps = stepsWithPaths,
                 syncStatus = status
             )
-
             recipeRepository.saveFullRecipe(finalRecipe)
             _isLoading.value = false
             onComplete()
@@ -213,34 +206,22 @@ class RecipeDetailViewModel @Inject constructor(
 
     private suspend fun resolvePath(currentPath: String?, localUri: Uri?): String? {
         if (localUri == null) return currentPath
-
         return if (!isOffline.value) {
-            // Если есть интернет — грузим на сервер и получаем ссылку
             imageRepository.uploadImageFromUri(localUri) ?: currentPath
         } else {
-            // МЫ В ОФФЛАЙНЕ! Копируем картинку к себе в приложение
             copyUriToInternalStorage(localUri) ?: currentPath
         }
     }
 
-    /**
-     * Берет временную картинку из галереи и сохраняет ее копию
-     * в защищенную папку файлов приложения (навсегда).
-     */
     private fun copyUriToInternalStorage(uri: Uri): String? {
         return try {
             val inputStream = context.contentResolver.openInputStream(uri) ?: return null
-            // Создаем уникальное имя файла
             val fileName = "offline_image_${System.currentTimeMillis()}.jpg"
-            // Кладем в папку files нашего приложения
             val file = File(context.filesDir, fileName)
             val outputStream = FileOutputStream(file)
-
             inputStream.copyTo(outputStream)
-
             inputStream.close()
             outputStream.close()
-
             Uri.fromFile(file).toString()
         } catch (e: Exception) {
             e.printStackTrace()
@@ -248,34 +229,24 @@ class RecipeDetailViewModel @Inject constructor(
         }
     }
 
-    // 1. Метод для создания ингредиента из модалки
-    fun createAndAddIngredient(name: String, description: String, amount: String) {
+    fun addIngredient(id: Long, amount: String) {
         viewModelScope.launch {
-
-            val newIngredient = IngredientUiModel(name = name, description = description, imagePath = null, syncStatus = SyncStatus.PENDING_CREATE)
-
-            // Сохраняем в БД и получаем ID
-            val id = ingredientRepository.insert(newIngredient)
-
-            // Сразу добавляем в список рецепта
-            addIngredientToRecipe(newIngredient.copy(id = id), amount)
+            if (!ingredientRepository.existsById(id)) return@launch
+            val newIngredient = ingredientRepository.observeIngredientById(id).first()
+            addIngredientToRecipe(newIngredient!!.copy(id = id), amount)
         }
     }
 
-    // 2. Метод для полного удаления главной картинки
     fun clearMainImage() {
         _localMainImageUri.value = null
         _uiState.update { it.copy(imagePath = null) }
     }
 
-    // 3. Метод для удаления картинки у шага
     fun clearStepImage(index: Int) {
         setStepLocalImageUri(index, null)
         _uiState.update { state ->
             val updatedSteps = state.steps.toMutableList().apply {
-                if (index in indices) {
-                    this[index] = this[index].copy(imagePath = null)
-                }
+                if (index in indices) { this[index] = this[index].copy(imagePath = null) }
             }
             state.copy(steps = updatedSteps)
         }
@@ -284,7 +255,6 @@ class RecipeDetailViewModel @Inject constructor(
     fun updateIngredientAmountInRecipe(index: Int, newAmount: String) {
         _uiState.update { state ->
             val updatedIngredients = state.ingredients.toMutableList()
-            // Проверка на всякий случай, чтобы не словить краш
             if (index in updatedIngredients.indices) {
                 updatedIngredients[index] = updatedIngredients[index].copy(amount = newAmount)
             }

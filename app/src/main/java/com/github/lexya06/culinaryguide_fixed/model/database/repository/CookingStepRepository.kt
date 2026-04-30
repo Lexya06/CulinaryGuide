@@ -18,4 +18,12 @@ class CookingStepRepository @Inject constructor(
 
     override fun mapToUi(entity: CookingStep): CookingStepUiModel = entity.toUiModel()
     override fun mapToEntity(uiModel: CookingStepUiModel): CookingStep = uiModel.toEntity(recipeId = 0L)
+
+    suspend fun getLocalIdByRemoteId(remoteId: Long): Long? = dao.getLocalIdByRemoteId(remoteId)
+    suspend fun upsertWithRecipeId(uiModel: CookingStepUiModel, recipeId: Long): Long {
+        val entity = uiModel.toEntity(recipeId = recipeId)
+        return dao.upsert(entity)
+    }
+
+    suspend fun deleteById(id: Long) = dao.deleteById(id)
 }

@@ -1,4 +1,4 @@
-package com.github.lexya06.culinaryguide_fixed.ui.settings.viewmodel.theme
+package com.github.lexya06.culinaryguide_fixed.ui.screen.settingsscreen.viewmodel.theme
 
 import com.github.lexya06.culinaryguide_fixed.R
 

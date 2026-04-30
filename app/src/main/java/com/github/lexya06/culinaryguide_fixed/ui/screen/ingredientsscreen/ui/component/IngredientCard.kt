@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -28,27 +29,47 @@ import com.github.lexya06.culinaryguide_fixed.model.database.model.ui.Ingredient
 import com.github.lexya06.culinaryguide_fixed.ui.theme.Dimensions
 
 @Composable
-fun IngredientCard(ingredient: IngredientUiModel, onEdit: () -> Unit, onDelete: () -> Unit) {
+fun IngredientCard(
+    ingredient: IngredientUiModel,
+    isAuthorized: Boolean,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
     Card {
         Column {
             ingredient.imagePath?.let { path ->
                 AsyncImage(
                     model = path,
                     contentDescription = null,
-                    modifier = Modifier.fillMaxWidth().height(
-                        Dimensions.imageDefaultHeight),
+                    modifier = Modifier.fillMaxWidth().height(Dimensions.imageDefaultHeight),
                     contentScale = ContentScale.Crop
                 )
             }
             Column(Modifier.padding(Dimensions.paddingSmall)) {
                 Text(text = ingredient.name, style = MaterialTheme.typography.titleMedium)
                 ingredient.description?.let {
-                    Text(text = it, style = MaterialTheme.typography.bodySmall, maxLines = 3,
-                        overflow = TextOverflow.Ellipsis)
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, stringResource(R.string.edit)) }
-                    IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, stringResource(R.string.delete)) }
+                    // Иконка меняется в зависимости от статуса: Редактировать для админа, Инфо для гостя
+                    IconButton(onClick = onEdit) {
+                        Icon(
+                            imageVector = if (isAuthorized) Icons.Default.Edit else Icons.Default.Info,
+                            contentDescription = if (isAuthorized) stringResource(R.string.edit) else "Info"
+                        )
+                    }
+
+                    // Кнопка удаления рендерится только если пользователь авторизован
+                    if (isAuthorized) {
+                        IconButton(onClick = onDelete) {
+                            Icon(Icons.Default.Delete, stringResource(R.string.delete))
+                        }
+                    }
                 }
             }
         }

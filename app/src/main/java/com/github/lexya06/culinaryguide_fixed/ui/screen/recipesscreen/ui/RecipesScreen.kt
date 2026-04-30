@@ -22,9 +22,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -33,13 +31,11 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -58,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -67,7 +62,6 @@ import com.github.lexya06.culinaryguide_fixed.model.database.model.ui.RecipeUiMo
 import com.github.lexya06.culinaryguide_fixed.ui.screen.recipesscreen.ui.component.RecipeCard
 import com.github.lexya06.culinaryguide_fixed.ui.screen.recipesscreen.viewmodel.RecipesViewModel
 import com.github.lexya06.culinaryguide_fixed.ui.theme.Dimensions
-import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -75,6 +69,9 @@ fun RecipesScreen(
     onNavigateToDetail: (Long?) -> Unit,
     viewModel: RecipesViewModel = hiltViewModel()
 ) {
+    // 1. Стейт авторизации
+    val isAuthorized by viewModel.isAuthorized.collectAsState()
+
     val recipes by viewModel.recipes.collectAsState()
     val isOffline by viewModel.isOffline.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
@@ -91,9 +88,6 @@ fun RecipesScreen(
     var ingredientSearchQuery by remember { mutableStateOf("") }
     var sortMenuExpanded by remember { mutableStateOf(false) }
 
-    var isRemoteRecipeSearchEnabled by remember { mutableStateOf(false) }
-    var isRemoteIngredientSearchEnabled by remember { mutableStateOf(false) }
-
     var recipeToDelete by remember { mutableStateOf<RecipeUiModel?>(null) }
     val gridState = rememberLazyGridState()
 
@@ -104,215 +98,92 @@ fun RecipesScreen(
         }
     }
 
-    LaunchedEffect(isAtBottom) {
-        if (isAtBottom && recipes.isNotEmpty()) {
-            viewModel.loadNextPage()
-        }
-    }
-
-    LaunchedEffect(recipes) {
-        if (recipes.isNotEmpty()) {
-            gridState.scrollToItem(0)
-        }
-    }
-
-    LaunchedEffect(searchQuery, isRemoteRecipeSearchEnabled) {
-        if (isRemoteRecipeSearchEnabled && searchQuery.isNotBlank() && !isOffline) {
-            delay(700)
-            viewModel.fetchRecipesFromRemote(searchQuery)
-        }
-    }
-
-    LaunchedEffect(ingredientSearchQuery, isRemoteIngredientSearchEnabled) {
-        if (isRemoteIngredientSearchEnabled && ingredientSearchQuery.isNotBlank() && !isOffline) {
-            delay(700)
-            viewModel.fetchIngredientsFromRemote(ingredientSearchQuery)
-        }
-    }
+    LaunchedEffect(isAtBottom) { if (isAtBottom && recipes.isNotEmpty()) viewModel.loadNextPage() }
+    LaunchedEffect(recipes) { if (recipes.isNotEmpty()) gridState.scrollToItem(0) }
 
     Scaffold(
         floatingActionButtonPosition = FabPosition.Start,
         floatingActionButton = {
-            FloatingActionButton(onClick = { onNavigateToDetail(null) }) {
-                Icon(Icons.Default.Add, stringResource(R.string.add_recipe))
+            // 2. Скрываем FAB для неавторизованных юзеров
+            if (isAuthorized) {
+                FloatingActionButton(onClick = { onNavigateToDetail(null) }) {
+                    Icon(Icons.Default.Add, stringResource(R.string.add_recipe))
+                }
             }
         }
     ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = isRefreshing,
-            onRefresh = { viewModel.refresh() },
-            modifier = Modifier.padding(padding).fillMaxSize()
-        ) {
+        PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = { viewModel.refresh() }, modifier = Modifier.padding(padding).fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
                 AnimatedVisibility(visible = isOffline) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color.Red.copy(alpha = 0.7f))
-                            .padding(8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.offline_mode),
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelMedium
-                        )
+                    Box(modifier = Modifier.fillMaxWidth().background(Color.Red.copy(alpha = 0.7f)).padding(8.dp), contentAlignment = Alignment.Center) {
+                        Text(text = stringResource(R.string.offline_mode), color = Color.White, style = MaterialTheme.typography.labelMedium)
                     }
                 }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Dimensions.paddingSmall, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilledTonalIconButton(
-                        onClick = {
-                            if (showSearchPanel) {
-                                viewModel.onSearchQueryChanged("")
-                                ingredientSearchQuery = ""
-                                isRemoteRecipeSearchEnabled = false
-                                isRemoteIngredientSearchEnabled = false
-                                selectedIngredients.forEach { viewModel.removeIngredientFromFilter(it) }
-                            }
-                            showSearchPanel = !showSearchPanel
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = Dimensions.paddingSmall, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalIconButton(onClick = {
+                        if (showSearchPanel) {
+                            viewModel.onSearchQueryChanged("")
+                            ingredientSearchQuery = ""
+                            selectedIngredients.forEach { viewModel.removeIngredientFromFilter(it) }
                         }
-                    ) {
-                        Icon(
-                            imageVector = if (showSearchPanel) Icons.Default.Close else Icons.Default.Search,
-                            contentDescription = stringResource(R.string.search_and_filters)
-                        )
-                    }
+                        showSearchPanel = !showSearchPanel
+                    }) { Icon(imageVector = if (showSearchPanel) Icons.Default.Close else Icons.Default.Search, contentDescription = stringResource(R.string.search_and_filters)) }
 
                     Spacer(modifier = Modifier.width(8.dp))
 
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                         TextButton(onClick = { sortMenuExpanded = true }) {
-                            Icon(
-                                imageVector = Icons.Default.FilterList,
-                                contentDescription = stringResource(R.string.sort),
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Icon(imageVector = Icons.Default.FilterList, contentDescription = stringResource(R.string.sort), modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(stringResource(R.string.sort))
                         }
 
-                        DropdownMenu(
-                            expanded = sortMenuExpanded,
-                            onDismissRequest = { sortMenuExpanded = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.sort_alphabetical)) },
-                                trailingIcon = { Checkbox(checked = sortAscending, onCheckedChange = null) },
-                                onClick = { viewModel.toggleSortDirection() }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.sort_by_time)) },
-                                trailingIcon = { Checkbox(checked = sortByTime, onCheckedChange = null) },
-                                onClick = { viewModel.toggleSortByTime() }
-                            )
+                        DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.sort_alphabetical)) }, trailingIcon = { Checkbox(checked = sortAscending, onCheckedChange = null) }, onClick = { viewModel.toggleSortDirection() })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.sort_by_time)) }, trailingIcon = { Checkbox(checked = sortByTime, onCheckedChange = null) }, onClick = { viewModel.toggleSortByTime() })
                         }
                     }
                 }
 
                 AnimatedVisibility(visible = showSearchPanel) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Dimensions.paddingSmall),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // Поиск по названию
+                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = Dimensions.paddingSmall), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { viewModel.onSearchQueryChanged(it) },
                             modifier = Modifier.fillMaxWidth(),
                             placeholder = { Text(stringResource(R.string.recipe_name)) },
                             leadingIcon = { Icon(Icons.Default.Search, null) },
-                            trailingIcon = {
-                                IconToggleButton(
-                                    checked = isRemoteRecipeSearchEnabled,
-                                    onCheckedChange = { isRemoteRecipeSearchEnabled = it }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Public,
-                                        contentDescription = stringResource(R.string.search_online),
-                                        tint = if (isRemoteRecipeSearchEnabled) MaterialTheme.colorScheme.primary else Color.Gray
-                                    )
-                                }
-                            },
                             singleLine = true,
                             shape = MaterialTheme.shapes.medium
                         )
 
-                        // Поиск ингредиентов
-                        ExposedDropdownMenuBox(
-                            expanded = expandedIngredientMenu,
-                            onExpandedChange = { expandedIngredientMenu = it },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                        ExposedDropdownMenuBox(expanded = expandedIngredientMenu, onExpandedChange = { expandedIngredientMenu = it }, modifier = Modifier.fillMaxWidth()) {
                             OutlinedTextField(
                                 value = ingredientSearchQuery,
-                                onValueChange = {
-                                    ingredientSearchQuery = it
-                                    expandedIngredientMenu = true
-                                },
-                                modifier = Modifier
-                                    .menuAnchor(type = ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
-                                    .fillMaxWidth(),
+                                onValueChange = { ingredientSearchQuery = it; expandedIngredientMenu = true },
+                                modifier = Modifier.menuAnchor(type = ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true).fillMaxWidth(),
                                 placeholder = { Text(stringResource(R.string.ingredient_filter)) },
                                 leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(20.dp)) },
-                                trailingIcon = {
-                                    IconToggleButton(
-                                        checked = isRemoteIngredientSearchEnabled,
-                                        onCheckedChange = { isRemoteIngredientSearchEnabled = it }
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Public,
-                                            contentDescription = stringResource(R.string.search_ingredient_online),
-                                            tint = if (isRemoteIngredientSearchEnabled) MaterialTheme.colorScheme.primary else Color.Gray
-                                        )
-                                    }
-                                },
                                 singleLine = true,
                                 shape = MaterialTheme.shapes.medium
                             )
 
-                            ExposedDropdownMenu(
-                                expanded = expandedIngredientMenu,
-                                onDismissRequest = { expandedIngredientMenu = false }
-                            ) {
-                                val availableIngredients = allLocalIngredients.filter {
-                                    it.name !in selectedIngredients &&
-                                            it.name.contains(ingredientSearchQuery, ignoreCase = true)
-                                }
-
+                            ExposedDropdownMenu(expanded = expandedIngredientMenu, onDismissRequest = { expandedIngredientMenu = false }) {
+                                val availableIngredients = allLocalIngredients.filter { it.name !in selectedIngredients && it.name.contains(ingredientSearchQuery, ignoreCase = true) }
                                 if (availableIngredients.isEmpty()) {
                                     DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = if (isRemoteIngredientSearchEnabled && isRefreshing)
-                                                    stringResource(R.string.loading)
-                                                else stringResource(R.string.nothing_found),
-                                                color = Color.Gray
-                                            )
-                                        },
+                                        text = { Text(text = if (isRefreshing) stringResource(R.string.loading) else stringResource(R.string.nothing_found), color = Color.Gray) },
                                         onClick = {}
                                     )
                                 } else {
                                     availableIngredients.forEachIndexed { index, ingredient ->
                                         DropdownMenuItem(
                                             text = { Text(ingredient.name, style = MaterialTheme.typography.bodyMedium) },
-                                            onClick = {
-                                                viewModel.addIngredientToFilter(ingredient.name)
-                                                ingredientSearchQuery = ""
-                                                expandedIngredientMenu = false
-                                            },
+                                            onClick = { viewModel.addIngredientToFilter(ingredient.name); ingredientSearchQuery = ""; expandedIngredientMenu = false },
                                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
                                         )
-                                        if (index < availableIngredients.lastIndex) {
-                                            HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp), thickness = 0.5.dp)
-                                        }
+                                        if (index < availableIngredients.lastIndex) HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp), thickness = 0.5.dp)
                                     }
                                 }
                             }
@@ -321,36 +192,23 @@ fun RecipesScreen(
                 }
 
                 if (selectedIngredients.isNotEmpty()) {
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Dimensions.paddingSmall, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    FlowRow(modifier = Modifier.fillMaxWidth().padding(horizontal = Dimensions.paddingSmall, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         selectedIngredients.forEach { ingredient ->
-                            InputChip(
-                                selected = true,
-                                onClick = { viewModel.removeIngredientFromFilter(ingredient) },
-                                label = { Text(ingredient) },
-                                trailingIcon = { Icon(Icons.Default.Close, null, modifier = Modifier.size(16.dp)) }
-                            )
+                            InputChip(selected = true, onClick = { viewModel.removeIngredientFromFilter(ingredient) }, label = { Text(ingredient) }, trailingIcon = { Icon(Icons.Default.Close, null, modifier = Modifier.size(16.dp)) })
                         }
                     }
                 }
 
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(1),
-                    state = gridState,
-                    modifier = Modifier
-                        .padding(horizontal = Dimensions.paddingSmall)
-                        .fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(Dimensions.paddingMedium)
-                ) {
+                LazyVerticalGrid(columns = GridCells.Fixed(1), state = gridState, modifier = Modifier.padding(horizontal = Dimensions.paddingSmall).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Dimensions.paddingMedium)) {
                     items(items = recipes, key = { it.id }) { recipe ->
                         RecipeCard(
+                            isAuthorized = isAuthorized,
                             recipe = recipe,
+                            // ВНИМАНИЕ: Если добавишь параметр isAuthorized в саму карточку, передавай его так:
+                            // isAuthorized = isAuthorized,
                             onEdit = { onNavigateToDetail(recipe.id) },
-                            onDelete = { recipeToDelete = recipe }
+                            // 3. Защита от клика (даже если иконку спрятать, защита не помешает)
+                            onDelete = { if(isAuthorized) recipeToDelete = recipe }
                         )
                     }
                 }
@@ -362,16 +220,8 @@ fun RecipesScreen(
                 onDismissRequest = { recipeToDelete = null },
                 title = { Text(stringResource(R.string.delete_recipe)) },
                 text = { Text(stringResource(R.string.delete_recipe_message)) },
-                confirmButton = {
-                    TextButton(onClick = { viewModel.deleteRecipe(recipeToDelete!!); recipeToDelete = null }) {
-                        Text(stringResource(R.string.ok))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { recipeToDelete = null }) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                }
+                confirmButton = { TextButton(onClick = { viewModel.deleteRecipe(recipeToDelete!!); recipeToDelete = null }) { Text(stringResource(R.string.ok)) } },
+                dismissButton = { TextButton(onClick = { recipeToDelete = null }) { Text(stringResource(R.string.cancel)) } }
             )
         }
     }

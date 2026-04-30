@@ -10,10 +10,10 @@ import com.github.lexya06.culinaryguide_fixed.model.database.entity.BaseXRefEnti
 abstract class BaseXRefDao<T: BaseXRefEntity<T>> {
 
     @Insert
-    abstract suspend fun insert(crossRef: T)
+    abstract suspend fun insert(crossRef: T) : Long
 
     @Insert
-    abstract suspend fun insertAll(crossRefs: List<T>)
+    abstract suspend fun insertAll(crossRefs: List<T>) : List<Long>
 
     @Update
     abstract suspend fun update(crossRef: T) : Int
@@ -28,7 +28,10 @@ abstract class BaseXRefDao<T: BaseXRefEntity<T>> {
     abstract suspend fun deleteAll(crossRefs: List<T>) : Int
 
     @Upsert
-    abstract suspend fun upsert(crossRef: T)
+    abstract suspend fun upsert(crossRef: T) : Long
+
+    @Upsert
+    abstract suspend fun upsertAll(crossRefs: List<T>) : List<Long>
 
     suspend fun saveAndGet(crossRef: T) : T{
         upsert(crossRef)

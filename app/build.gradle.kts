@@ -62,12 +62,18 @@ dependencies {
     implementation(libs.androidx.activity.compose)       // Интеграция Compose с Activity
     implementation(libs.androidx.core.splashscreen)      // Подключение библиотеки splashScreen для создания сплеша для старых и новых API
 
+
+
+    // ==================== CAMERA ====================
+    implementation(libs.camera.core)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
+
     // ==================== COMPOSE ====================
     // BOM (Bill of Materials) - управляет версиями всех
     // Указываем один раз, и все соответствующие зависимости будут использовать совместимые версии
     implementation(platform(libs.androidx.compose.bom))
-
-
     // Основные Compose библиотеки (версии берет из BOM)
     implementation(libs.androidx.compose.ui)                       // Базовый UI фреймворк
     implementation(libs.androidx.compose.ui.graphics)              // Работа с графикой, иконками
@@ -78,6 +84,7 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.ui.text)
+    implementation(libs.camera.core)
 
     // Debug библиотеки (подключаются только для debug сборки)
     debugImplementation(libs.androidx.compose.ui.tooling)        // Инструменты разработки (Layout Inspector)
@@ -105,6 +112,8 @@ dependencies {
     implementation(libs.ktor.client.okhttp)
     implementation(libs.ktor.client.content)
     implementation(libs.ktor.serialization.kotlinx)
+    implementation(libs.gotrue.kt)
+    implementation(libs.realtime.kt)
 
     // ==================== ROOM ====================
     // Room для современной работы с SQLite
@@ -144,5 +153,9 @@ dependencies {
     // HTTP-логирование в Logcat
     implementation(libs.http.logging.interceptor)
 
+    // Concurrent futures
+    implementation(libs.concurrent.futures.ktx)
 
+    // Guava
+    implementation(libs.guava)
 }

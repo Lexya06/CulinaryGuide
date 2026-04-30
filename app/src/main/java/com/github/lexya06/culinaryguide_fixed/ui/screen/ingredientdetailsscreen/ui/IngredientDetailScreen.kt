@@ -1,4 +1,5 @@
 package com.github.lexya06.culinaryguide_fixed.ui.screen.ingredientdetailsscreen.ui
+import android.Manifest.permission.CAMERA
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -50,26 +51,35 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.github.lexya06.culinaryguide_fixed.R
+import com.github.lexya06.culinaryguide_fixed.ui.component.module.common.CameraCaptureView
 import com.github.lexya06.culinaryguide_fixed.ui.screen.ingredientdetailsscreen.viewmodel.IngredientDetailViewModel
 import com.github.lexya06.culinaryguide_fixed.ui.screen.ingredientsscreen.ui.component.IngredientCard
 import com.github.lexya06.culinaryguide_fixed.ui.screen.ingredientsscreen.viewmodel.IngredientsViewModel
 import com.github.lexya06.culinaryguide_fixed.ui.theme.Dimensions
+import android.Manifest
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IngredientDetailScreen(
     ingredientId: Long?,
-    onNavigateBack: () -> Unit,
+    onNavigateBack: (Long?) -> Unit,
     viewModel: IngredientDetailViewModel = hiltViewModel()
 ) {
+    val isAuthorized by viewModel.isAuthorized.collectAsState()
     val ingredient by viewModel.ingredient.collectAsState()
     val localUri by viewModel.localImageUri.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val isOffline by viewModel.isOffline.collectAsState()
-    val isReadOnly = !ingredient.isEditable
+
+    val isReadOnly = !isAuthorized || !ingredient.isEditable
+
+    // --- ДОБАВЛЕНО: Стейты для камеры ---
+    var showCamera by remember { mutableStateOf(false) }
 
     LaunchedEffect(ingredientId) { viewModel.loadIngredient(ingredientId) }
 
@@ -77,28 +87,28 @@ fun IngredientDetailScreen(
         viewModel.setLocalImageUri(uri)
     }
 
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            showCamera = true
+        } else {
+            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
+    }
+
     Scaffold { padding ->
         Column(modifier = Modifier.padding(padding)) {
             if (isOffline) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color.Red.copy(alpha = 0.7f))
-                        .padding(8.dp),
+                    modifier = Modifier.fillMaxWidth().background(Color.Red.copy(alpha = 0.7f)).padding(8.dp),
                     contentAlignment = Alignment.Center
-                ) {
-                    Text(stringResource(R.string.offline_work_notice), color = Color.White, style = MaterialTheme.typography.labelMedium)
-                }
+                ) { Text(stringResource(R.string.offline_work_notice), color = Color.White, style = MaterialTheme.typography.labelMedium) }
             }
 
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .imePadding()
-                    .padding(Dimensions.paddingMedium)
-                    .verticalScroll(rememberScrollState())
+                modifier = Modifier.fillMaxSize().imePadding().padding(Dimensions.paddingMedium).verticalScroll(rememberScrollState())
             ) {
-
                 OutlinedTextField(
                     value = ingredient.name,
                     onValueChange = { viewModel.updateName(it) },
@@ -122,30 +132,23 @@ fun IngredientDetailScreen(
                 if (!isReadOnly) {
                     Spacer(modifier = Modifier.height(Dimensions.paddingMedium))
                     Button(
-                        onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        onClick = { cameraPermissionLauncher.launch(CAMERA) },
                         modifier = Modifier.align(Alignment.CenterHorizontally)
-                    ) {
-                        Text(stringResource(R.string.load_image))
-                    }
+                    ) { Text(stringResource(R.string.load_image)) }
                 }
 
                 val imageModel = localUri ?: ingredient.imagePath
                 imageModel?.let {
                     Box(modifier = Modifier.fillMaxWidth().padding(top = Dimensions.paddingSmall), contentAlignment = Alignment.Center) {
                         AsyncImage(
-                            model = it,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
+                            model = it, contentDescription = null, contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(Dimensions.cornerRadiusMedium))
                         )
                         if (!isReadOnly) {
                             IconButton(
-
                                 onClick = { viewModel.setLocalImageUri(null) },
                                 modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape).size(32.dp)
-                            ) {
-                                Icon(Icons.Default.Close, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                            }
+                            ) { Icon(Icons.Default.Close, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
                         }
                     }
                 }
@@ -154,18 +157,38 @@ fun IngredientDetailScreen(
 
                 if (!isReadOnly) {
                     Button(
-                        onClick = { viewModel.saveIngredient(onComplete = onNavigateBack) },
+                        onClick = { viewModel.saveIngredient(onComplete = { newId -> onNavigateBack(newId) }) },
                         modifier = Modifier.fillMaxWidth().padding(bottom = 32.dp),
                         enabled = !isLoading && ingredient.name.isNotBlank()
                     ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.White)
-                        } else {
-                            Text(stringResource(R.string.save))
-                        }
+                        if (isLoading) CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.White)
+                        else Text(stringResource(R.string.save))
                     }
                 }
             }
+        }
+    }
+
+    if (showCamera) {
+        Dialog(
+            onDismissRequest = { showCamera = false },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                dismissOnClickOutside = false
+            )
+        ) {
+            CameraCaptureView(
+                onImageCaptured = { uri ->
+                    viewModel.setLocalImageUri(uri)
+                    showCamera = false
+                },
+                onError = { showCamera = false },
+                onClose = { showCamera = false },
+                onGalleryClick = {
+                    showCamera = false
+                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
+            )
         }
     }
 }

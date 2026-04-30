@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.lexya06.culinaryguide_fixed.app.repository.auth.AuthRepository
 import com.github.lexya06.culinaryguide_fixed.model.database.entity.SyncStatus
 import com.github.lexya06.culinaryguide_fixed.model.database.model.ui.IngredientUiModel
 import com.github.lexya06.culinaryguide_fixed.model.database.repository.IngredientRepository
@@ -30,16 +31,20 @@ class IngredientDetailViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val repository: IngredientRepository,
     private val imageRepository: ImageRepository,
-    private val connectivityObserver: ConnectivityObserver
+    private val connectivityObserver: ConnectivityObserver,
+    private val authRepository: AuthRepository // Добавлено
 ) : ViewModel() {
 
-    private val _ingredient = MutableStateFlow(
-        IngredientUiModel(
-            name = "",
-            description = null,
-            imagePath = null
+    // Добавлен стейт авторизации
+    val isAuthorized: StateFlow<Boolean> = authRepository.getCurrentUser()
+        .map { it != null }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = false
         )
-    )
+
+    private val _ingredient = MutableStateFlow(IngredientUiModel(name = "", description = null, imagePath = null))
     val ingredient: StateFlow<IngredientUiModel> = _ingredient.asStateFlow()
 
     private val _isLoading = MutableStateFlow(false)
@@ -52,74 +57,43 @@ class IngredientDetailViewModel @Inject constructor(
         .map { it != ConnectivityObserver.Status.Available }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    // Используем простой флаг загрузки вместо isFirstLoad
     private var isLoaded = false
 
-    /**
-     * One-shot загрузка данных
-     */
     fun loadIngredient(id: Long?, remoteIngredient: IngredientUiModel? = null) {
-        if (isLoaded) return // Предотвращаем перезагрузку при повороте экрана
-
+        if (isLoaded) return
         viewModelScope.launch {
             _isLoading.value = true
-
             if (id != null && id > 0) {
                 val dbIngredient = repository.observeIngredientById(id).firstOrNull()
-                dbIngredient?.let {
-                    _ingredient.value = it.copy(isEditable = true)
-                }
+                dbIngredient?.let { _ingredient.value = it.copy(isEditable = true) }
             } else if (remoteIngredient != null) {
                 _ingredient.value = remoteIngredient.copy(isEditable = true)
             }
-
             isLoaded = true
             _isLoading.value = false
         }
     }
 
-    // --- Обновление данных только в памяти ---
+    fun updateName(name: String) { _ingredient.update { it.copy(name = name) } }
+    fun updateDescription(desc: String) { _ingredient.update { it.copy(description = desc) } }
+    fun setLocalImageUri(uri: Uri?) { _localImageUri.value = uri }
 
-    fun updateName(name: String) {
-        _ingredient.update { it.copy(name = name) }
-    }
-
-    fun updateDescription(desc: String) {
-        _ingredient.update { it.copy(description = desc) }
-    }
-
-    fun setLocalImageUri(uri: Uri?) {
-        _localImageUri.value = uri
-    }
-
-    // --- Сохранение ---
-
-    fun saveIngredient(onComplete: () -> Unit) {
+    fun saveIngredient(onComplete: (Long) -> Unit) {
         viewModelScope.launch {
             _isLoading.value = true
-
             val currentDraft = _ingredient.value
-
             val finalImagePath = resolveImagePath(currentDraft.imagePath, _localImageUri.value)
-
-            // 2. ИСПОЛЬЗУЕМ МЕТОД: проверяем реальное наличие в БД
             val existsLocally = currentDraft.id != 0L && repository.existsById(currentDraft.id)
-
-            // Если ингредиент уже есть в БД — это UPDATE. Если нет — CREATE.
             val status = if (existsLocally) SyncStatus.PENDING_UPDATE else SyncStatus.PENDING_CREATE
 
-            // 3. Формируем финальный объект для БД
             val toSave = currentDraft.copy(
                 imagePath = finalImagePath,
                 syncStatus = status,
                 isEditable = true
             )
-
-            // 4. Выполняем операцию в БД
-            repository.saveAndGet(toSave)
-
+            val savedIngredient = repository.saveAndGet(toSave)
             _isLoading.value = false
-            onComplete()
+            onComplete(savedIngredient.id)
         }
     }
 
@@ -129,12 +103,9 @@ class IngredientDetailViewModel @Inject constructor(
             val fileName = "offline_image_${System.currentTimeMillis()}.jpg"
             val file = File(context.filesDir, fileName)
             val outputStream = FileOutputStream(file)
-
             inputStream.copyTo(outputStream)
-
             inputStream.close()
             outputStream.close()
-
             Uri.fromFile(file).toString()
         } catch (e: Exception) {
             e.printStackTrace()
@@ -144,7 +115,6 @@ class IngredientDetailViewModel @Inject constructor(
 
     private suspend fun resolveImagePath(currentPath: String?, localUri: Uri?): String? {
         if (localUri == null) return currentPath
-
         return if (!isOffline.value) {
             imageRepository.uploadImageFromUri(localUri) ?: currentPath
         } else {

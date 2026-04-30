@@ -7,11 +7,17 @@ interface RemoteDataSource {
     suspend fun searchRecipes(query: String): List<RecipeUiModel>
     suspend fun searchIngredients(query: String): List<IngredientUiModel>
 
-    suspend fun createIngredient(ingredient: IngredientUiModel): Boolean
+    // ВАЖНО: Возвращаем сгенерированный сервером ID (Long?), а не Boolean
+    suspend fun createIngredient(ingredient: IngredientUiModel): Long?
     suspend fun updateIngredient(ingredient: IngredientUiModel): Boolean
-    suspend fun deleteIngredient(ingredientId: Long): Boolean
 
-    suspend fun createRecipe(recipe: RecipeUiModel): Boolean
+    // Переименовал параметр для наглядности (SyncManager передает сюда именно remoteId)
+    suspend fun deleteIngredient(remoteIngredientId: Long): Boolean
+
+    // ВАЖНО: Возвращаем сгенерированный сервером ID (Long?), а не Boolean
+    suspend fun createRecipe(recipe: RecipeUiModel): Long?
     suspend fun updateRecipe(recipe: RecipeUiModel): Boolean
-    suspend fun deleteRecipe(recipeId: Long): Boolean
+
+    // Переименовал параметр для наглядности
+    suspend fun deleteRecipe(remoteRecipeId: Long): Boolean
 }

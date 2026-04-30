@@ -19,7 +19,6 @@ fun SpoonacularRecipe.toUiModel() = RecipeUiModel(
     id = id,
     portions = servings,
 
-
     time = readyInMinutes * 60,
 
     imagePath = image,

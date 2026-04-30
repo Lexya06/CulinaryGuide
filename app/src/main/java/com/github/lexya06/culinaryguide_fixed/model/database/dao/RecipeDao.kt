@@ -10,14 +10,15 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 abstract class RecipeDao : BaseDao<Recipe>() {
-    @Transaction // Важно: загружает Recipe + Steps + IngredientsWithAmount
+    @Transaction
     @Query("SELECT * FROM recipes WHERE id = :id")
     abstract fun observeRecipeDetailsById(id: Long): Flow<RecipeDetails?>
 
     @Transaction
     @Query("""
     SELECT * FROM recipes r
-    WHERE (:query = '' OR r.name LIKE '%' || :query || '%')
+    WHERE r.sync_status != 'PENDING_DELETE'
+    AND (:query = '' OR r.name LIKE '%' || :query || '%')
     AND (
         :ingredientCount = 0 OR r.id IN (
             SELECT xref.rec_id 
@@ -29,19 +30,14 @@ abstract class RecipeDao : BaseDao<Recipe>() {
         )
     )
     ORDER BY 
-        -- 1. Время ВСЕГДА сортируем от быстрого к долгому (если флаг включен)
         CASE WHEN :sortByTime = 1 THEN r.time END ASC,
-        
-        -- 2. Если время включено, алфавит работает как тай-брейкер с учетом направления (А-Я / Я-А)
         CASE WHEN :sortByTime = 1 AND :sortAscending = 1 THEN r.name END ASC,
         CASE WHEN :sortByTime = 1 AND :sortAscending = 0 THEN r.name END DESC,
-        
-        -- 3. Если время ВЫКЛЮЧЕНО, алфавит становится главной сортировкой
         CASE WHEN :sortByTime = 0 AND :sortAscending = 1 THEN r.name END ASC,
         CASE WHEN :sortByTime = 0 AND :sortAscending = 0 THEN r.name END DESC
     LIMIT :limit OFFSET :offset
 """)
-    abstract fun observeRecipesFilteredAndPaged(
+    abstract fun observeAllVisibleRecipesFilteredAndPaged(
         query: String,
         ingredientNames: List<String>,
         ingredientCount: Int,
@@ -51,9 +47,6 @@ abstract class RecipeDao : BaseDao<Recipe>() {
         offset: Int
     ): Flow<List<RecipeDetails>>
 
-    @Transaction
-    @Query("SELECT * FROM recipes WHERE sync_status != 'PENDING_DELETE'")
-    abstract fun observeAllVisibleRecipeDetails(): Flow<List<RecipeDetails>>
 
     @Transaction
     @Query("SELECT * FROM recipes WHERE sync_status = :status")
@@ -68,9 +61,9 @@ abstract class RecipeDao : BaseDao<Recipe>() {
     @Query("SELECT EXISTS(SELECT 1 FROM recipes WHERE id = :id)")
     abstract suspend fun existsById(id: Long): Boolean
 
-
-    @Query("UPDATE recipes SET sync_status = :status, image_path = :newImagePath WHERE id = :recipeId")
-    abstract suspend fun updateSyncStatusAndImage(recipeId: Long, status: SyncStatus, newImagePath: String?)
+    // ИЗМЕНЕНО: Теперь метод также сохраняет remote_id, пришедший с сервера
+    @Query("UPDATE recipes SET sync_status = :status, image_path = :newImagePath, remote_id = :remoteId WHERE id = :recipeId")
+    abstract suspend fun updateSyncStatusAndImage(recipeId: Long, status: SyncStatus, newImagePath: String?, remoteId: Long)
 
     @Query("UPDATE recipes SET sync_status = 'PENDING_DELETE' WHERE id = :recipeId")
     abstract suspend fun softDelete(recipeId: Long)
@@ -80,5 +73,9 @@ abstract class RecipeDao : BaseDao<Recipe>() {
 
     @Query("DELETE FROM recipes WHERE id = :recipeId")
     abstract suspend fun hardDelete(recipeId: Long)
+
+    // ДОБАВЛЕНО: Поиск локального ID по серверному
+    @Query("SELECT id FROM recipes WHERE remote_id = :remoteId")
+    abstract suspend fun getLocalIdByRemoteId(remoteId: Long): Long?
 }
 

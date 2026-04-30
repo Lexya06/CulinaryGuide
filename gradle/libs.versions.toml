@@ -24,6 +24,17 @@ viewmodel-navigation3 = "2.10.0"
 # Compose
 compose-bom = "2025.12.00"
 
+# Camera
+camera-core-version = "1.6.0"
+
+# Concurrent futures
+concurrent-futures-ktx = "1.2.0"
+
+# Guava
+guava = "33.0.0-android"
+
+
+
 # Hilt
 hilt = "2.57.2"
 hilt-navigation-compose = "1.3.0"
@@ -57,6 +68,7 @@ supabase-bom = "2.6.1"
 
 # Ktor
 ktor-bom = "2.3.12"
+
 
 [libraries]
 # Core Android
@@ -124,12 +136,27 @@ androidx-compose-ui-text = { group = "androidx.compose.ui", name = "ui-text", ve
 # Supabase BOM
 supabase-bom = { group = "io.github.jan-tennert.supabase", name = "bom", version.ref = "supabase-bom" }
 postgrest-kt = { group = "io.github.jan-tennert.supabase", name = "postgrest-kt" }
+gotrue-kt = { group = "io.github.jan-tennert.supabase", name = "gotrue-kt" }
+realtime-kt = { group = "io.github.jan-tennert.supabase", name = "realtime-kt"}
 
 # Ktor BOM
 ktor-bom = { group = "io.ktor", name = "ktor-bom", version.ref = "ktor-bom" }
 ktor-client-okhttp = { group = "io.ktor", name = "ktor-client-okhttp" }
 ktor-client-content = { group = "io.ktor", name = "ktor-client-content-negotiation" }
 ktor-serialization-kotlinx = { group = "io.ktor", name = "ktor-serialization-kotlinx-json" }
+
+# Camera BOM
+camera-core = { group = "androidx.camera", name = "camera-core", version.ref = "camera-core-version" }
+camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camera-core-version"}
+camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camera-core-version"}
+camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camera-core-version"}
+
+# Concurrent futures
+concurrent-futures-ktx = { group = "androidx.concurrent", name = "concurrent-futures-ktx", version.ref = "concurrent-futures-ktx" }
+
+# Guava
+guava = { group = "com.google.guava", name = "guava", version.ref = "guava"}
+
 
 [plugins]
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }

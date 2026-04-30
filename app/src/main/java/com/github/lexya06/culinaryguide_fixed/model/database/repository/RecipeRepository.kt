@@ -27,6 +27,7 @@ class RecipeRepository @Inject constructor(
 
     override fun mapToUi(entity: Recipe): RecipeUiModel = RecipeUiModel(
         id = entity.id,
+        remoteId = entity.remoteId,
         portions = entity.portions,
         time = entity.time,
         imagePath = entity.imagePath,
@@ -36,11 +37,12 @@ class RecipeRepository @Inject constructor(
 
     override fun mapToEntity(uiModel: RecipeUiModel): Recipe = uiModel.toEntity()
 
+    suspend fun getLocalIdByRemoteId(remoteId: Long): Long? = dao.getLocalIdByRemoteId(remoteId)
 
     fun observeFilteredAndPagedRecipes(
         query: String, ingredients: List<String>, sortByTime: Boolean, sortAscending: Boolean, limit: Int, offset: Int
     ): Flow<List<RecipeUiModel>> {
-        return dao.observeRecipesFilteredAndPaged(
+        return dao.observeAllVisibleRecipesFilteredAndPaged(
             query = query,
             ingredientNames = ingredients,
             ingredientCount = ingredients.size,
@@ -51,11 +53,9 @@ class RecipeRepository @Inject constructor(
         ).map { detailsList -> detailsList.map { it.toUiModel() } }
     }
 
-
     fun observeFullRecipeById(id: Long): Flow<RecipeUiModel?> {
         return dao.observeRecipeDetailsById(id).map { it?.toUiModel() }
     }
-
 
     fun getRecipesForSync(status: SyncStatus): Flow<List<RecipeUiModel>> {
         return dao.observeRecipesBySyncStatus(status).map { list ->
@@ -77,6 +77,7 @@ class RecipeRepository @Inject constructor(
 
             val ingEntity = Ingredient(
                 id = ingrUi.id,
+                remoteId = ingrUi.remoteId,
                 name = ingrUi.name,
                 description = ingrUi.description,
                 imagePath = ingrUi.imagePath,
@@ -95,20 +96,16 @@ class RecipeRepository @Inject constructor(
         }
     }
 
-    suspend fun markAsSynced(recipeId: Long, newImagePath: String? = null) {
-        dao.updateSyncStatusAndImage(recipeId, SyncStatus.SYNCED, newImagePath)
+    suspend fun markAsSynced(recipeId: Long, remoteId: Long, newImagePath: String? = null) {
+        dao.updateSyncStatusAndImage(recipeId, SyncStatus.SYNCED, newImagePath, remoteId)
     }
 
     suspend fun updateStepImagePath(stepId: Long, newImagePath: String?) {
         cookingStepDao.updateImagePath(stepId, newImagePath)
     }
 
-    suspend fun deleteSmart(recipeUi: RecipeUiModel) {
-        if (recipeUi.syncStatus != SyncStatus.PENDING_DELETE) dao.hardDelete(recipeUi.id)
-        else dao.softDelete(recipeUi.id)
-    }
 
-    suspend fun hardDeleteLocally(recipeId: Long) = dao.hardDelete(recipeId)
+    suspend fun deleteById(recipeId: Long) = dao.deleteById(recipeId)
 
     suspend fun existsById(recipeId: Long) = dao.existsById(recipeId)
 }

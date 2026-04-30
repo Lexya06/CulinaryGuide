@@ -19,10 +19,10 @@ class SpoonacularDataSourceImpl @Inject constructor(
         try { api.searchIngredients(query).results.map { it.toUiModel() } } catch (e: Exception) { emptyList() }
 
     // Spoonacular — библиотека только для чтения, поэтому CRUD возвращает false
-    override suspend fun createRecipe(recipe: RecipeUiModel) = false
+    override suspend fun createRecipe(recipe: RecipeUiModel) = 0L
     override suspend fun updateRecipe(recipe: RecipeUiModel) = false
     override suspend fun deleteRecipe(recipeId: Long) = false
-    override suspend fun createIngredient(ingredient: IngredientUiModel) = false
+    override suspend fun createIngredient(ingredient: IngredientUiModel) = 0L
     override suspend fun updateIngredient(ingredient: IngredientUiModel) = false
     override suspend fun deleteIngredient(ingredientId: Long) = false
 }

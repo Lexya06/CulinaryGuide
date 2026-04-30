@@ -7,7 +7,7 @@ import com.github.lexya06.culinaryguide_fixed.model.database.entity.RecipeIngred
 @Dao
 abstract class RecipeIngredientXRefDao : BaseXRefDao<RecipeIngredientXRef>() {
     @Query("DELETE FROM recipes_m2m_ingredients WHERE rec_id = :firstId AND ingr_id = :secondId")
-    abstract suspend fun unlink(firstId: Long, secondId: Long)
+    abstract suspend fun unlink(firstId: Long, secondId: Long) : Int
 
     @Query("SELECT * FROM recipes_m2m_ingredients  WHERE rec_id = :firstId")
     abstract suspend fun getByFirstId(firstId: Long): List<RecipeIngredientXRef>

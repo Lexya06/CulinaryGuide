@@ -6,19 +6,27 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "cooking_steps",
-    indices = [Index(value = ["rec_id"])],
+@Entity(
+    tableName = "cooking_steps",
+    indices = [
+        Index(value = ["rec_id"]),
+        Index(value = ["remote_id"], unique = true)
+    ],
     foreignKeys = [
         ForeignKey(
             entity = Recipe::class,
-            parentColumns = ["id"],
+            parentColumns = ["id"], // Связь строго по локальному ID!
             childColumns = ["rec_id"],
             onDelete = ForeignKey.CASCADE
         )
-    ])
+    ]
+)
 data class CookingStep(
     @PrimaryKey(autoGenerate = true)
     override val id: Long = 0,
+
+    @ColumnInfo(name = "remote_id")
+    var remoteId: Long? = null,
 
     @ColumnInfo(name = "rec_id")
     val recipeId: Long,
@@ -26,7 +34,7 @@ data class CookingStep(
     @ColumnInfo(name = "step_numb")
     var stepNumber: Short,
 
-    @ColumnInfo(name = "desr")
+    @ColumnInfo(name = "desсr")
     var description: String,
 
     @ColumnInfo(name = "image_path")

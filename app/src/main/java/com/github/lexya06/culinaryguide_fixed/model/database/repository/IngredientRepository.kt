@@ -32,9 +32,13 @@ class IngredientRepository @Inject constructor(
     fun getIngredientsForSync(status: SyncStatus): Flow<List<IngredientUiModel>> =
         dao.observeIngredientsBySyncStatus(status).map { list -> list.map {mapToUi(it)  } }
 
-    suspend fun markAsSynced(id: Long, newImagePath: String? = null) {
-        dao.updateSyncStatusAndImage(id, SyncStatus.SYNCED, newImagePath)
+    // ИЗМЕНЕНО: Добавлен обязательный параметр remoteId
+    suspend fun markAsSynced(id: Long, remoteId: Long, newImagePath: String? = null) {
+        dao.updateSyncStatusAndImage(id, SyncStatus.SYNCED, newImagePath, remoteId)
     }
+
+    // ДОБАВЛЕНО
+    suspend fun getLocalIdByRemoteId(remoteId: Long): Long? = dao.getLocalIdByRemoteId(remoteId)
 
     fun calculateLevenshtein(s1: String, s2: String): Int {
         if (s1 == s2) return 0
@@ -57,42 +61,34 @@ class IngredientRepository @Inject constructor(
         return v0[s2.length]
     }
 
-    // В IngredientRepository.kt
     fun observeFilteredAndPagedIngredients(
         query: String,
         sortAscending: Boolean,
         limit: Int,
         offset: Int,
-        maxDistance: Int = 3 // Максимально допустимое количество опечаток
+        maxDistance: Int = 3
     ): Flow<List<IngredientUiModel>> {
         return dao.observeAllActiveIngredients().map { ingredients ->
             val cleanQuery = query.trim().lowercase()
 
-            // 1. Алгоритм Левенштейна и поиск работают ТОЛЬКО как фильтр отсева
             val filteredIngredients = if (cleanQuery.isEmpty()) {
                 ingredients
             } else {
                 ingredients.filter { ingredient ->
                     val nameClean = ingredient.name.lowercase()
-
-                    // Если есть точное вхождение подстроки — берем сразу
                     if (nameClean.contains(cleanQuery)) {
                         return@filter true
                     }
-
-                    // Если нет, пропускаем через алгоритм Левенштейна
                     calculateLevenshtein(cleanQuery, nameClean) <= maxDistance
                 }
             }
 
-            // 2. ТЕПЕРЬ применяем строгую сортировку ко ВСЕМУ выжившему списку
             val sortedIngredients = if (sortAscending) {
                 filteredIngredients.sortedBy { it.name.lowercase() }
             } else {
                 filteredIngredients.sortedByDescending { it.name.lowercase() }
             }
 
-            // 3. Пагинируем и отдаем в UI
             sortedIngredients
                 .drop(offset)
                 .take(limit)
@@ -101,19 +97,13 @@ class IngredientRepository @Inject constructor(
     }
 
 
-    suspend fun deleteSmart(uiModel: IngredientUiModel) {
-        if (uiModel.syncStatus != SyncStatus.PENDING_DELETE) dao.hardDelete(uiModel.id)
-        else dao.softDelete(uiModel.id)
-    }
-
     fun observeIngredientById(id: Long): Flow<IngredientUiModel?> {
-        return dao.observeIngredientById(id)  // Flow<RecipeDetails?>
-            .map {ingr ->
-                ingr?.toUiModel(null)
+        return dao.observeIngredientById(id).map { ingr ->
+            ingr?.toUiModel(null)
         }
     }
 
-    suspend fun hardDeleteLocally(id: Long) = dao.hardDelete(id)
+    suspend fun deleteById(id: Long) = dao.deleteById(id)
 
     suspend fun existsById(id: Long) = dao.existsById(id)
 }

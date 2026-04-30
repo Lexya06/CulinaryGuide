@@ -1,11 +1,9 @@
-package com.github.lexya06.culinaryguide_fixed.ui.settings.viewmodel.notification
+package com.github.lexya06.culinaryguide_fixed.ui.screen.settingsscreen.viewmodel.notification
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.lexya06.culinaryguide_fixed.app.notification.AlarmScheduler
 import com.github.lexya06.culinaryguide_fixed.app.repository.notification.NotificationRepository
-import com.github.lexya06.culinaryguide_fixed.ui.settings.viewmodel.general.BaseViewModel
-import com.github.lexya06.culinaryguide_fixed.ui.settings.viewmodel.notification.NotificationInterval
+import com.github.lexya06.culinaryguide_fixed.ui.screen.settingsscreen.viewmodel.general.BaseViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject

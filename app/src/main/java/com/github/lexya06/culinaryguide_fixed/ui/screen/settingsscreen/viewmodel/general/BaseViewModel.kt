@@ -1,4 +1,4 @@
-package com.github.lexya06.culinaryguide_fixed.ui.settings.viewmodel.general
+package com.github.lexya06.culinaryguide_fixed.ui.screen.settingsscreen.viewmodel.general
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

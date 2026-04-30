@@ -2,6 +2,7 @@ package com.github.lexya06.culinaryguide_fixed.ui.screen.recipesscreen.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.lexya06.culinaryguide_fixed.app.repository.auth.AuthRepository
 import com.github.lexya06.culinaryguide_fixed.model.database.entity.SyncStatus
 import com.github.lexya06.culinaryguide_fixed.model.database.model.ui.RecipeUiModel
 import com.github.lexya06.culinaryguide_fixed.model.database.repository.IngredientRepository
@@ -27,12 +28,19 @@ import javax.inject.Inject
 class RecipesViewModel @Inject constructor(
     private val repository: RecipeRepository,
     private val ingredientRepository: IngredientRepository,
-    @param:MyBackendSource private val remoteDataSource: RemoteDataSource,
     private val syncManager: SyncManager,
-    connectivityObserver: ConnectivityObserver
+    connectivityObserver: ConnectivityObserver,
+    private val authRepository: AuthRepository
 ) : ViewModel() {
 
-    // --- Состояние сети ---
+    val isAuthorized: StateFlow<Boolean> = authRepository.getCurrentUser()
+        .map { it != null }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = false
+        )
+
     val isOffline: StateFlow<Boolean> = connectivityObserver.observe()
         .map { it != ConnectivityObserver.Status.Available }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
@@ -40,7 +48,6 @@ class RecipesViewModel @Inject constructor(
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing = _isRefreshing.asStateFlow()
 
-    // --- Стейт фильтров для локальной БД ---
     private val _searchQuery = MutableStateFlow("")
     val searchQuery = _searchQuery.asStateFlow()
 
@@ -55,7 +62,6 @@ class RecipesViewModel @Inject constructor(
 
     private val _pageSize = MutableStateFlow(20)
 
-
     val allLocalIngredients = ingredientRepository.observeVisibleIngredients()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -66,84 +72,31 @@ class RecipesViewModel @Inject constructor(
         repository.observeFilteredAndPagedRecipes(q, ings, sortT, sortA, limit, 0)
     }.flatMapLatest { it }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-
     fun refresh() {
         if (isOffline.value) return
         viewModelScope.launch {
             _isRefreshing.value = true
-            syncManager.syncNow()
-            _isRefreshing.value = false
+            try {
+                syncManager.syncNow()
+            } catch (e: Exception) {
+                e.printStackTrace()
+            } finally {
+                _isRefreshing.value = false
+            }
         }
     }
 
     fun loadNextPage() { _pageSize.value += 20 }
-
     fun toggleSortByTime() { _sortByTime.value = !_sortByTime.value }
     fun toggleSortDirection() { _sortAscending.value = !_sortAscending.value }
-
     fun onSearchQueryChanged(query: String) { _searchQuery.value = query }
-    fun addIngredientToFilter(name: String) {
-        if (name !in _selectedIngredients.value) {
-            _selectedIngredients.value += name
-        }
-    }
-    fun removeIngredientFromFilter(name: String) {
-        _selectedIngredients.value -= name
-    }
-
-    fun fetchRecipesFromRemote(query: String) {
-        if (isOffline.value || query.isBlank()) return
-
-        viewModelScope.launch {
-            _isRefreshing.value = true
-            try {
-                val remote = remoteDataSource.searchRecipes(query)
-                remote.forEach { remoteRecipe ->
-                    if (!repository.existsById(remoteRecipe.id)) {
-                        val cachedRecipe = remoteRecipe.copy(syncStatus = SyncStatus.SYNCED)
-                        repository.saveFullRecipe(cachedRecipe)
-                    }
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            } finally {
-                _isRefreshing.value = false
-            }
-        }
-    }
-
-
-    fun fetchIngredientsFromRemote(query: String) {
-        if (isOffline.value || query.isBlank()) return
-
-        viewModelScope.launch {
-            _isRefreshing.value = true
-            try {
-                val remoteIngredients = remoteDataSource.searchIngredients(query)
-                remoteIngredients.forEach { remoteIng ->
-                    if (!ingredientRepository.existsById(remoteIng.id)) {
-                        val cachedIng = remoteIng.copy(syncStatus = SyncStatus.SYNCED)
-                        ingredientRepository.saveAndGet(cachedIng)
-                    }
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            } finally {
-                _isRefreshing.value = false
-            }
-        }
-    }
+    fun addIngredientToFilter(name: String) { if (name !in _selectedIngredients.value) { _selectedIngredients.value += name } }
+    fun removeIngredientFromFilter(name: String) { _selectedIngredients.value -= name }
 
     fun deleteRecipe(recipe: RecipeUiModel) {
         viewModelScope.launch {
             val deletedRecipe = recipe.copy(syncStatus = SyncStatus.PENDING_DELETE)
             repository.saveFullRecipe(deletedRecipe)
-            try {
-                repository.deleteSmart(deletedRecipe)
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-
         }
     }
 }

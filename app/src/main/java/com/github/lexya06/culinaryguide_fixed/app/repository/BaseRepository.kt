@@ -22,4 +22,10 @@ abstract class BaseRepository<T> (
         }
     }
 
+    suspend fun clearData() {
+        dataStore.edit { preferences ->
+            preferences.remove(repositoryKey)
+        }
+    }
+
 }

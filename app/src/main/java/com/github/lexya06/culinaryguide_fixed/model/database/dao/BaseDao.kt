@@ -23,7 +23,7 @@ abstract class BaseDao<T : BaseEntity<T>> {
     abstract suspend fun upsert(entity: T) : Long
 
     @Upsert
-    abstract suspend fun upsertAll(entities: List<T>)
+    abstract suspend fun upsertAll(entities: List<T>) : List<Long>
 
     @Delete
     abstract suspend fun delete(entity: T): Int

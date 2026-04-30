@@ -20,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -32,7 +31,6 @@ import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -57,7 +55,6 @@ import com.github.lexya06.culinaryguide_fixed.R
 import com.github.lexya06.culinaryguide_fixed.model.database.model.ui.IngredientUiModel
 import com.github.lexya06.culinaryguide_fixed.ui.screen.ingredientsscreen.ui.component.IngredientCard
 import com.github.lexya06.culinaryguide_fixed.ui.theme.Dimensions
-import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,6 +62,9 @@ fun IngredientsScreen(
     onNavigateToDetail: (Long?) -> Unit,
     viewModel: IngredientsViewModel = hiltViewModel()
 ) {
+    // 1. Стейт авторизации
+    val isAuthorized by viewModel.isAuthorized.collectAsState()
+
     val ingredients by viewModel.ingredients.collectAsState()
     val isOffline by viewModel.isOffline.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
@@ -74,10 +74,8 @@ fun IngredientsScreen(
 
     var showSearchPanel by remember { mutableStateOf(false) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
-
-    var isRemoteSearchEnabled by remember { mutableStateOf(false) }
-
     var ingredientToDelete by remember { mutableStateOf<IngredientUiModel?>(null) }
+
     val gridState = rememberLazyGridState()
 
     val isAtBottom by remember {
@@ -87,34 +85,19 @@ fun IngredientsScreen(
         }
     }
 
-    LaunchedEffect(isAtBottom) {
-        if (isAtBottom && ingredients.isNotEmpty()) viewModel.loadNextPage()
-    }
-
-    LaunchedEffect(ingredients) {
-        if (ingredients.isNotEmpty()) {
-            gridState.scrollToItem(0)
-        }
-    }
-
-    LaunchedEffect(searchQuery, isRemoteSearchEnabled) {
-        if (isRemoteSearchEnabled && searchQuery.isNotBlank() && !isOffline) {
-            delay(700)
-            viewModel.fetchIngredientsFromRemote(searchQuery)
-        }
-    }
+    LaunchedEffect(isAtBottom) { if (isAtBottom && ingredients.isNotEmpty()) viewModel.loadNextPage() }
+    LaunchedEffect(ingredients) { if (ingredients.isNotEmpty()) gridState.scrollToItem(0) }
 
     Scaffold(
         floatingActionButtonPosition = FabPosition.Start,
         floatingActionButton = {
-            FloatingActionButton(onClick = { onNavigateToDetail(null) }) { Icon(Icons.Default.Add, stringResource(R.string.add_ingredient)) }
+            // 2. Скрываем FAB для неавторизованных юзеров
+            if (isAuthorized) {
+                FloatingActionButton(onClick = { onNavigateToDetail(null) }) { Icon(Icons.Default.Add, stringResource(R.string.add_ingredient)) }
+            }
         }
     ) { paddingValues ->
-        PullToRefreshBox(
-            isRefreshing = isRefreshing,
-            onRefresh = { viewModel.refresh() },
-            modifier = Modifier.padding(paddingValues).fillMaxSize()
-        ) {
+        PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = { viewModel.refresh() }, modifier = Modifier.padding(paddingValues).fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
                 AnimatedVisibility(visible = isOffline) {
                     Box(modifier = Modifier.fillMaxWidth().background(Color.Red.copy(alpha = 0.7f)).padding(8.dp), contentAlignment = Alignment.Center) {
@@ -122,19 +105,11 @@ fun IngredientsScreen(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = Dimensions.paddingSmall, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilledTonalIconButton(
-                        onClick = {
-                            if (showSearchPanel) {
-                                viewModel.onSearchQueryChanged("")
-                                isRemoteSearchEnabled = false
-                            }
-                            showSearchPanel = !showSearchPanel
-                        }
-                    ) { Icon(if (showSearchPanel) Icons.Default.Close else Icons.Default.Search, stringResource(R.string.search_and_filters)) }
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = Dimensions.paddingSmall, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalIconButton(onClick = {
+                        if (showSearchPanel) { viewModel.onSearchQueryChanged("") }
+                        showSearchPanel = !showSearchPanel
+                    }) { Icon(if (showSearchPanel) Icons.Default.Close else Icons.Default.Search, stringResource(R.string.search_and_filters)) }
 
                     Spacer(modifier = Modifier.width(8.dp))
 
@@ -146,11 +121,7 @@ fun IngredientsScreen(
                         }
 
                         DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.sort_alphabetical)) },
-                                trailingIcon = { Checkbox(checked = sortAscending, onCheckedChange = null) },
-                                onClick = { viewModel.toggleSortDirection() }
-                            )
+                            DropdownMenuItem(text = { Text(stringResource(R.string.sort_alphabetical)) }, trailingIcon = { Checkbox(checked = sortAscending, onCheckedChange = null) }, onClick = { viewModel.toggleSortDirection() })
                         }
                     }
                 }
@@ -159,34 +130,28 @@ fun IngredientsScreen(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { viewModel.onSearchQueryChanged(it) },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = Dimensions.paddingSmall).padding(bottom = 8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Dimensions.paddingSmall)
+                            .padding(bottom = 8.dp),
                         placeholder = { Text(stringResource(R.string.ingredient_name)) },
                         leadingIcon = { Icon(Icons.Default.Search, null) },
-                        trailingIcon = {
-                            IconToggleButton(
-                                checked = isRemoteSearchEnabled,
-                                onCheckedChange = { isRemoteSearchEnabled = it }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Public,
-                                    contentDescription = stringResource(R.string.search_online),
-                                    tint = if (isRemoteSearchEnabled) MaterialTheme.colorScheme.primary else Color.Gray
-                                )
-                            }
-                        },
                         singleLine = true,
                         shape = MaterialTheme.shapes.medium
                     )
                 }
 
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(1),
-                    state = gridState,
-                    modifier = Modifier.padding(horizontal = Dimensions.paddingSmall).fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(Dimensions.paddingMedium)
-                ) {
+                LazyVerticalGrid(columns = GridCells.Fixed(1), state = gridState, modifier = Modifier.padding(horizontal = Dimensions.paddingSmall).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Dimensions.paddingMedium)) {
                     items(items = ingredients, key = { it.id }) { ingredient ->
-                        IngredientCard(ingredient = ingredient, onEdit = { onNavigateToDetail(ingredient.id) }, onDelete = { ingredientToDelete = ingredient })
+                        IngredientCard(
+                            isAuthorized = isAuthorized,
+                            ingredient = ingredient,
+                            // ВНИМАНИЕ: Если добавишь параметр isAuthorized в саму карточку, передавай его так:
+                            // isAuthorized = isAuthorized,
+                            onEdit = { onNavigateToDetail(ingredient.id) },
+                            // 3. Защита от клика
+                            onDelete = { if(isAuthorized) ingredientToDelete = ingredient }
+                        )
                     }
                 }
             }

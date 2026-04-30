@@ -1,10 +1,7 @@
-package com.github.lexya06.culinaryguide_fixed.ui.settings.viewmodel.notification
+package com.github.lexya06.culinaryguide_fixed.ui.screen.settingsscreen.viewmodel.notification
 
-import androidx.annotation.StringRes
 import com.github.lexya06.culinaryguide_fixed.R
-import com.github.lexya06.culinaryguide_fixed.ui.settings.viewmodel.general.ISign
-import com.github.lexya06.culinaryguide_fixed.ui.settings.viewmodel.language.LanguageSigns
-import com.github.lexya06.culinaryguide_fixed.ui.settings.viewmodel.language.LanguageSigns.DEFAULT
+import com.github.lexya06.culinaryguide_fixed.ui.screen.settingsscreen.viewmodel.general.ISign
 
 enum class NotificationInterval(val timeInMillis: Long, override val resourceMean: Int) : ISign {
     OFF(0L, R.string.notif_off),
@@ -16,12 +13,12 @@ enum class NotificationInterval(val timeInMillis: Long, override val resourceMea
 
     companion object {
         fun fromInterval(sign: Long): NotificationInterval {
-            return NotificationInterval.entries.find { it.timeInMillis == sign } ?: DEFAULT
+            return entries.find { it.timeInMillis == sign } ?: DEFAULT
         }
 
 
         fun getMeansByOrdinal():List<Int>{
-            return NotificationInterval.entries.filter { it != DEFAULT }.sortedBy { it.ordinal }.map { it.resourceMean }
+            return entries.filter { it != DEFAULT }.sortedBy { it.ordinal }.map { it.resourceMean }
 
         }
 

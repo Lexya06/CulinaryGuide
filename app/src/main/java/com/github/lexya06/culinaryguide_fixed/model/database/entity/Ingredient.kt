@@ -7,11 +7,17 @@ import androidx.room.Index
 
 @Entity(
     tableName = "ingredients",
-    indices = [Index(value = ["name"], unique = true)]
-    )
+    indices = [
+        Index(value = ["name"], unique = true),
+        Index(value = ["remote_id"], unique = true) // Индекс для быстрого поиска
+    ]
+)
 data class Ingredient(
     @PrimaryKey(autoGenerate = true)
     override val id: Long = 0,
+
+    @ColumnInfo(name = "remote_id")
+    var remoteId: Long? = null,
 
     var name: String,
 
@@ -23,7 +29,6 @@ data class Ingredient(
 
     @ColumnInfo(name = "sync_status")
     var syncStatus: SyncStatus = SyncStatus.PENDING_CREATE
-
 ) : BaseEntity<Ingredient> {
     override fun copyWithId(newId: Long): Ingredient = this.copy(id = newId)
 }

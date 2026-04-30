@@ -1,7 +1,7 @@
-package com.github.lexya06.culinaryguide_fixed.ui.settings.viewmodel.language
+package com.github.lexya06.culinaryguide_fixed.ui.screen.settingsscreen.viewmodel.language
 
 import com.github.lexya06.culinaryguide_fixed.R
-import com.github.lexya06.culinaryguide_fixed.ui.settings.viewmodel.general.ISign
+import com.github.lexya06.culinaryguide_fixed.ui.screen.settingsscreen.viewmodel.general.ISign
 
 
 enum class LanguageSigns(private val sign: String, override val resourceMean: Int) : ISign{
