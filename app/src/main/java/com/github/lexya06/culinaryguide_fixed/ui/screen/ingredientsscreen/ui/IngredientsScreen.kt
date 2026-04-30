@@ -5,8 +5,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -62,13 +64,10 @@ fun IngredientsScreen(
     onNavigateToDetail: (Long?) -> Unit,
     viewModel: IngredientsViewModel = hiltViewModel()
 ) {
-    // 1. Стейт авторизации
     val isAuthorized by viewModel.isAuthorized.collectAsState()
-
     val ingredients by viewModel.ingredients.collectAsState()
     val isOffline by viewModel.isOffline.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
-
     val searchQuery by viewModel.searchQuery.collectAsState()
     val sortAscending by viewModel.sortAscending.collectAsState()
 
@@ -91,13 +90,18 @@ fun IngredientsScreen(
     Scaffold(
         floatingActionButtonPosition = FabPosition.Start,
         floatingActionButton = {
-            // 2. Скрываем FAB для неавторизованных юзеров
             if (isAuthorized) {
                 FloatingActionButton(onClick = { onNavigateToDetail(null) }) { Icon(Icons.Default.Add, stringResource(R.string.add_ingredient)) }
             }
         }
-    ) { paddingValues ->
-        PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = { viewModel.refresh() }, modifier = Modifier.padding(paddingValues).fillMaxSize()) {
+    ) { innerPadding -> // ИСПОЛЬЗУЕМ ИМЯ innerPadding
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = { viewModel.refresh() },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = innerPadding.calculateBottomPadding())
+        ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 AnimatedVisibility(visible = isOffline) {
                     Box(modifier = Modifier.fillMaxWidth().background(Color.Red.copy(alpha = 0.7f)).padding(8.dp), contentAlignment = Alignment.Center) {
@@ -105,7 +109,10 @@ fun IngredientsScreen(
                     }
                 }
 
-                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = Dimensions.paddingSmall, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(Dimensions.paddingSmall),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     FilledTonalIconButton(onClick = {
                         if (showSearchPanel) { viewModel.onSearchQueryChanged("") }
                         showSearchPanel = !showSearchPanel
@@ -141,15 +148,23 @@ fun IngredientsScreen(
                     )
                 }
 
-                LazyVerticalGrid(columns = GridCells.Fixed(1), state = gridState, modifier = Modifier.padding(horizontal = Dimensions.paddingSmall).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Dimensions.paddingMedium)) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(1),
+                    state = gridState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = Dimensions.paddingSmall,
+                        end = Dimensions.paddingSmall,
+                        top = 4.dp,
+                        bottom = 80.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(Dimensions.paddingMedium)
+                ) {
                     items(items = ingredients, key = { it.id }) { ingredient ->
                         IngredientCard(
                             isAuthorized = isAuthorized,
                             ingredient = ingredient,
-                            // ВНИМАНИЕ: Если добавишь параметр isAuthorized в саму карточку, передавай его так:
-                            // isAuthorized = isAuthorized,
                             onEdit = { onNavigateToDetail(ingredient.id) },
-                            // 3. Защита от клика
                             onDelete = { if(isAuthorized) ingredientToDelete = ingredient }
                         )
                     }

@@ -9,8 +9,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -136,7 +138,12 @@ fun RecipeDetailScreen(
     }
 
     Scaffold { paddingValues ->
-        Column(modifier = Modifier.padding(paddingValues)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+            // ИСПРАВЛЕНИЕ 1: Убрали consumeWindowInsets, чтобы не ломать системное поведение Scaffold
+        ) {
             if (isOffline) {
                 Box(
                     modifier = Modifier.fillMaxWidth().background(Color.Red.copy(alpha = 0.7f)).padding(8.dp),
@@ -144,7 +151,10 @@ fun RecipeDetailScreen(
                 ) { Text(text = stringResource(R.string.offline_work_notice), color = Color.White, style = MaterialTheme.typography.labelMedium) }
             }
 
-            LazyColumn(modifier = Modifier.fillMaxSize().imePadding().padding(Dimensions.paddingMedium)) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(), // ИСПРАВЛЕНИЕ 2: Убрали .imePadding(), так как paddingValues из Scaffold уже содержит высоту клавиатуры
+                contentPadding = PaddingValues(Dimensions.paddingMedium)
+            ) {
                 item {
                     OutlinedTextField(value = recipe.name, onValueChange = { viewModel.updateField(name = it, description = recipe.description ?: "") }, label = { Text(stringResource(R.string.recipe_name)) }, modifier = Modifier.fillMaxWidth(), readOnly = isReadOnly, singleLine = true)
                     OutlinedTextField(value = recipe.description ?: "", onValueChange = { viewModel.updateField(name = recipe.name, description = it) }, label = { Text(stringResource(R.string.description)) }, modifier = Modifier.fillMaxWidth().padding(top = Dimensions.paddingSmall), readOnly = isReadOnly, minLines = 3)
@@ -266,7 +276,11 @@ fun RecipeDetailScreen(
 
     if (showIngredientSheet) {
         ModalBottomSheet(onDismissRequest = { showIngredientSheet = false }) {
-            Column(Modifier.padding(Dimensions.paddingMedium).imePadding()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(Dimensions.paddingMedium)
+            ) {
                 Text(stringResource(R.string.select_ingredient), style = MaterialTheme.typography.titleLarge)
                 OutlinedTextField(value = ingredientSearchQuery, onValueChange = { viewModel.updateIngredientSearchQuery(it) }, label = { Text(stringResource(R.string.ingredient_name)) }, leadingIcon = { Icon(Icons.Default.Search, null) }, modifier = Modifier.fillMaxWidth().padding(top = Dimensions.paddingSmall), singleLine = true)
                 var amountText by remember { mutableStateOf("") }

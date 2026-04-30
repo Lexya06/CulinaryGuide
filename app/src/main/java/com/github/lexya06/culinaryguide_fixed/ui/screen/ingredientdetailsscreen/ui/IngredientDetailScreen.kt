@@ -62,6 +62,7 @@ import com.github.lexya06.culinaryguide_fixed.ui.screen.ingredientsscreen.ui.com
 import com.github.lexya06.culinaryguide_fixed.ui.screen.ingredientsscreen.viewmodel.IngredientsViewModel
 import com.github.lexya06.culinaryguide_fixed.ui.theme.Dimensions
 import android.Manifest
+import androidx.compose.foundation.layout.consumeWindowInsets
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,7 +79,6 @@ fun IngredientDetailScreen(
 
     val isReadOnly = !isAuthorized || !ingredient.isEditable
 
-    // --- ДОБАВЛЕНО: Стейты для камеры ---
     var showCamera by remember { mutableStateOf(false) }
 
     LaunchedEffect(ingredientId) { viewModel.loadIngredient(ingredientId) }
@@ -98,16 +98,28 @@ fun IngredientDetailScreen(
     }
 
     Scaffold { padding ->
-        Column(modifier = Modifier.padding(padding)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+            // ИСПРАВЛЕНИЕ 1: Убрали .consumeWindowInsets(padding) - доверяем обработку отступов Scaffold'у
+        ) {
             if (isOffline) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().background(Color.Red.copy(alpha = 0.7f)).padding(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.Red.copy(alpha = 0.7f))
+                        .padding(8.dp),
                     contentAlignment = Alignment.Center
                 ) { Text(stringResource(R.string.offline_work_notice), color = Color.White, style = MaterialTheme.typography.labelMedium) }
             }
 
             Column(
-                modifier = Modifier.fillMaxSize().imePadding().padding(Dimensions.paddingMedium).verticalScroll(rememberScrollState())
+                modifier = Modifier
+                    .fillMaxSize()
+                    // ИСПРАВЛЕНИЕ 2: Убрали .imePadding() - Scaffold сам сожмет экран до клавиатуры
+                    .verticalScroll(rememberScrollState())
+                    .padding(Dimensions.paddingMedium) // Внутренний отступ применяется ПОСЛЕ скролла
             ) {
                 OutlinedTextField(
                     value = ingredient.name,

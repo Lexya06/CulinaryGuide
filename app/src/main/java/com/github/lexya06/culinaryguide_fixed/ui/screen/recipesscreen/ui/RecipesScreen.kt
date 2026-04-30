@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -69,17 +70,13 @@ fun RecipesScreen(
     onNavigateToDetail: (Long?) -> Unit,
     viewModel: RecipesViewModel = hiltViewModel()
 ) {
-    // 1. Стейт авторизации
     val isAuthorized by viewModel.isAuthorized.collectAsState()
-
     val recipes by viewModel.recipes.collectAsState()
     val isOffline by viewModel.isOffline.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
-
     val searchQuery by viewModel.searchQuery.collectAsState()
     val sortAscending by viewModel.sortAscending.collectAsState()
     val sortByTime by viewModel.sortByTime.collectAsState()
-
     val selectedIngredients by viewModel.selectedIngredients.collectAsState()
     val allLocalIngredients by viewModel.allLocalIngredients.collectAsState()
 
@@ -87,8 +84,8 @@ fun RecipesScreen(
     var expandedIngredientMenu by remember { mutableStateOf(false) }
     var ingredientSearchQuery by remember { mutableStateOf("") }
     var sortMenuExpanded by remember { mutableStateOf(false) }
-
     var recipeToDelete by remember { mutableStateOf<RecipeUiModel?>(null) }
+
     val gridState = rememberLazyGridState()
 
     val isAtBottom by remember {
@@ -104,15 +101,21 @@ fun RecipesScreen(
     Scaffold(
         floatingActionButtonPosition = FabPosition.Start,
         floatingActionButton = {
-            // 2. Скрываем FAB для неавторизованных юзеров
             if (isAuthorized) {
                 FloatingActionButton(onClick = { onNavigateToDetail(null) }) {
                     Icon(Icons.Default.Add, stringResource(R.string.add_recipe))
                 }
             }
         }
-    ) { padding ->
-        PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = { viewModel.refresh() }, modifier = Modifier.padding(padding).fillMaxSize()) {
+    ) { innerPadding -> // ПЕРЕИМЕНОВАЛИ ПЕРЕМЕННУЮ ДЛЯ ИЗБЕЖАНИЯ ОШИБКИ
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = { viewModel.refresh() },
+            modifier = Modifier
+                .fillMaxSize()
+                // Применяем только нижний отступ, чтобы убрать дыру сверху
+                .padding(bottom = innerPadding.calculateBottomPadding())
+        ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 AnimatedVisibility(visible = isOffline) {
                     Box(modifier = Modifier.fillMaxWidth().background(Color.Red.copy(alpha = 0.7f)).padding(8.dp), contentAlignment = Alignment.Center) {
@@ -120,7 +123,10 @@ fun RecipesScreen(
                     }
                 }
 
-                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = Dimensions.paddingSmall, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(Dimensions.paddingSmall),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     FilledTonalIconButton(onClick = {
                         if (showSearchPanel) {
                             viewModel.onSearchQueryChanged("")
@@ -192,22 +198,30 @@ fun RecipesScreen(
                 }
 
                 if (selectedIngredients.isNotEmpty()) {
-                    FlowRow(modifier = Modifier.fillMaxWidth().padding(horizontal = Dimensions.paddingSmall, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(modifier = Modifier.fillMaxWidth().padding(horizontal = Dimensions.paddingSmall, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         selectedIngredients.forEach { ingredient ->
                             InputChip(selected = true, onClick = { viewModel.removeIngredientFromFilter(ingredient) }, label = { Text(ingredient) }, trailingIcon = { Icon(Icons.Default.Close, null, modifier = Modifier.size(16.dp)) })
                         }
                     }
                 }
 
-                LazyVerticalGrid(columns = GridCells.Fixed(1), state = gridState, modifier = Modifier.padding(horizontal = Dimensions.paddingSmall).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Dimensions.paddingMedium)) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(1),
+                    state = gridState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = Dimensions.paddingSmall,
+                        end = Dimensions.paddingSmall,
+                        top = 4.dp,
+                        bottom = 80.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(Dimensions.paddingMedium)
+                ) {
                     items(items = recipes, key = { it.id }) { recipe ->
                         RecipeCard(
                             isAuthorized = isAuthorized,
                             recipe = recipe,
-                            // ВНИМАНИЕ: Если добавишь параметр isAuthorized в саму карточку, передавай его так:
-                            // isAuthorized = isAuthorized,
                             onEdit = { onNavigateToDetail(recipe.id) },
-                            // 3. Защита от клика (даже если иконку спрятать, защита не помешает)
                             onDelete = { if(isAuthorized) recipeToDelete = recipe }
                         )
                     }
